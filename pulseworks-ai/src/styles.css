@@ -1,0 +1,80 @@
+:root {
+  --bg: #f5f6fa; --surface: #fff; --text: #1c2030; --muted: #6b7280;
+  --primary: #4f46e5; --border: #e5e7eb; --danger: #dc2626;
+  --nav-h: 56px; --side-w: 232px;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, sans-serif; background: var(--bg); color: var(--text); }
+button { font: inherit; cursor: pointer; }
+
+/* Banner */
+.banner { display: flex; justify-content: center; align-items: center; gap: 12px;
+  padding: 8px 16px; font-size: 14px; color: #fff; }
+.banner--info { background: #2563eb; }
+.banner--warning { background: #d97706; }
+.banner--critical { background: var(--danger); }
+.banner__close { background: none; border: 0; color: inherit; font-size: 20px; line-height: 1; }
+
+/* Navbar */
+.navbar { height: var(--nav-h); display: flex; align-items: center; gap: 16px;
+  padding: 0 16px; background: var(--surface); border-bottom: 1px solid var(--border);
+  position: sticky; top: 0; z-index: 20; }
+.navbar__brand { font-size: 18px; margin: 0; }
+.navbar__search { flex: 1; max-width: 360px; margin-left: auto; padding: 8px 12px;
+  border: 1px solid var(--border); border-radius: 8px; }
+.navbar__menu { display: none; background: none; border: 0; font-size: 22px; }
+.navbar__avatar { width: 34px; height: 34px; border-radius: 50%; background: var(--primary);
+  color: #fff; display: grid; place-items: center; font-weight: 600; }
+
+/* Shell */
+.shell { display: grid; grid-template-columns: var(--side-w) 1fr; min-height: calc(100vh - var(--nav-h)); }
+.sidebar { background: var(--surface); border-right: 1px solid var(--border); padding: 16px 8px; }
+.sidebar nav { display: flex; flex-direction: column; gap: 4px; }
+.sidebar__link { text-align: left; padding: 10px 12px; border: 0; border-radius: 8px;
+  background: none; color: var(--text); }
+.sidebar__link:hover { background: var(--bg); }
+.sidebar__link.is-active { background: #eef2ff; color: var(--primary); font-weight: 600; }
+.content { padding: 24px; display: grid; gap: 24px; grid-template-columns: minmax(280px, 400px) 1fr; align-items: start; }
+
+/* Cards & grid */
+.grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.task-card, .task-form { background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; padding: 16px; }
+.task-card__head { display: flex; justify-content: space-between; gap: 8px; align-items: start; }
+.task-card h3 { margin: 0; font-size: 16px; }
+.task-card__desc { color: var(--muted); font-size: 14px; }
+.task-card__meta { display: flex; gap: 16px; margin: 8px 0; font-size: 13px; }
+.task-card__meta dt { color: var(--muted); } .task-card__meta dd { margin: 0; }
+.badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; text-transform: capitalize; }
+.badge--low { background: #dcfce7; color: #166534; }
+.badge--medium { background: #fef3c7; color: #92400e; }
+.badge--high { background: #fee2e2; color: #991b1b; }
+.tags { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.tags li { background: var(--bg); padding: 2px 8px; border-radius: 6px; font-size: 12px; }
+.empty { color: var(--muted); }
+
+/* Form */
+.task-form h2 { margin-top: 0; }
+.field { margin-bottom: 12px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
+.field label { font-size: 13px; font-weight: 600; }
+.field input, .field textarea, .field select { padding: 8px 10px; border: 1px solid var(--border);
+  border-radius: 8px; font: inherit; }
+.field input[aria-invalid="true"] { border-color: var(--danger); }
+.field__error { color: var(--danger); font-size: 12px; margin: 0; }
+.row { display: flex; gap: 12px; }
+.btn { width: 100%; padding: 10px; background: var(--primary); color: #fff; border: 0; border-radius: 8px; }
+.btn:disabled { opacity: .6; }
+
+/* Responsive */
+@media (max-width: 900px) { .content { grid-template-columns: 1fr; } }
+@media (max-width: 720px) {
+  .shell { grid-template-columns: 1fr; }
+  .navbar__menu { display: block; }
+  .navbar__search { display: none; }
+  .navbar__avatar { margin-left: auto; }
+  .sidebar { position: fixed; top: var(--nav-h); bottom: 0; left: 0; width: var(--side-w);
+    transform: translateX(-100%); transition: transform .2s; z-index: 30; }
+  .sidebar--open { transform: none; }
+  .overlay { position: fixed; inset: var(--nav-h) 0 0 0; background: rgba(0,0,0,.35); z-index: 25; }
+  .row { flex-direction: column; gap: 0; }
+}

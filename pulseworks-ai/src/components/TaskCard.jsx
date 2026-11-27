@@ -1,0 +1,30 @@
+export default function TaskCard({ task }) {
+  return (
+    <article className="task-card">
+      <header className="task-card__head">
+        <h3>{task.title}</h3>
+        <span className={`badge badge--${task.priority}`}>{task.priority}</span>
+      </header>
+      {task.description && <p className="task-card__desc">{task.description}</p>}
+      <dl className="task-card__meta">
+        <div>
+          <dt>Due</dt>
+          <dd>{task.dueDate}</dd>
+        </div>
+        {task.assignee && (
+          <div>
+            <dt>Assignee</dt>
+            <dd>{task.assignee}</dd>
+          </div>
+        )}
+      </dl>
+      {task.tags.length > 0 && (
+        <ul className="tags">
+          {task.tags.map((t) => (
+            <li key={t}>#{t}</li>
+          ))}
+        </ul>
+      )}
+    </article>
+  );
+}
