@@ -1,9 +1,7 @@
 const LINKS = [
-  { id: "dashboard", label: "Dashboard", icon: "▦" },
   { id: "tasks", label: "Tasks", icon: "✓" },
-  { id: "files", label: "Attachments", icon: "📎" },
-  { id: "chat", label: "Collaboration", icon: "💬" },
-  { id: "ai", label: "Document AI", icon: "✨" },
+  { id: "analytics", label: "Analytics", icon: "◷" },
+  { id: "settings", label: "Settings", icon: "⚙" },
 ];
 
 export default function Sidebar({ open, active, onSelect, onClose }) {
@@ -15,6 +13,7 @@ export default function Sidebar({ open, active, onSelect, onClose }) {
             <button
               key={l.id}
               className={`sidebar__link ${active === l.id ? "is-active" : ""}`}
+              aria-current={active === l.id ? "page" : undefined}
               onClick={() => {
                 onSelect(l.id);
                 onClose();
