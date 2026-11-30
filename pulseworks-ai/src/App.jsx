@@ -4,6 +4,7 @@ import Navbar from "./components/Navbar";
 import Sidebar from "./components/Sidebar";
 import TaskCard from "./components/TaskCard";
 import TaskForm from "./components/TaskForm";
+import { taskApi } from "./lib/api";
 
 const API_URL = "https://jsonplaceholder.typicode.com/todos?userId=1&_limit=5";
 
@@ -171,13 +172,13 @@ function Settings() {
       <section className="panel workspace-panel">
         <p className="eyebrow">WORKSPACE</p>
         <h3>PulseWorks team</h3>
-        <p>Your tasks stay in this browser session. External sample data is fetched read-only and never mixed into your task list.</p>
+        <p>Your tasks are saved in your PulseWorks workspace. External sample data is fetched read-only and never mixed into your task list.</p>
       </section>
     </div>
   );
 }
 
-function Tasks({ tasks, onCreate }) {
+function Tasks({ tasks, onCreate, onDelete }) {
   return (
     <div className="page">
       <div className="page-heading">
@@ -195,7 +196,7 @@ function Tasks({ tasks, onCreate }) {
           {tasks.length === 0 ? (
             <div className="empty-state"><span>✦</span><strong>No tasks yet</strong><p>Create your first task to get the ball rolling.</p></div>
           ) : (
-            <div className="grid">{tasks.map((task) => <TaskCard key={task.id} task={task} />)}</div>
+            <div className="grid">{tasks.map((task) => <TaskCard key={task.id} task={task} onDelete={onDelete} />)}</div>
           )}
         </section>
       </div>
@@ -207,6 +208,37 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [active, setActive] = useState("tasks");
   const [tasks, setTasks] = useState([]);
+  const [loadError, setLoadError] = useState("");
+  const [taskError, setTaskError] = useState("");
+
+  useEffect(() => {
+    let activeRequest = true;
+    taskApi.list()
+      .then((items) => {
+        if (activeRequest) setTasks(items);
+      })
+      .catch((error) => {
+        if (activeRequest) setLoadError(error.message);
+      });
+    return () => {
+      activeRequest = false;
+    };
+  }, []);
+
+  const createTask = async (task) => {
+    const created = await taskApi.create(task);
+    setTasks((previous) => [created, ...previous]);
+  };
+
+  const deleteTask = async (id) => {
+    setTaskError("");
+    try {
+      await taskApi.remove(id);
+      setTasks((previous) => previous.filter((task) => task.id !== id));
+    } catch (error) {
+      setTaskError(error.message);
+    }
+  };
 
   return (
     <div className="app">
@@ -220,7 +252,13 @@ export default function App() {
           onClose={() => setSidebarOpen(false)}
         />
         <main className="content">
-          {active === "tasks" && <Tasks tasks={tasks} onCreate={(task) => setTasks((prev) => [task, ...prev])} />}
+          {active === "tasks" && (
+            <>
+              {loadError && <p className="field__error" role="alert">Couldn’t load tasks: {loadError}</p>}
+              {taskError && <p className="field__error" role="alert">{taskError}</p>}
+              <Tasks tasks={tasks} onCreate={createTask} onDelete={deleteTask} />
+            </>
+          )}
           {active === "analytics" && <Analytics tasks={tasks} />}
           {active === "settings" && <Settings />}
         </main>

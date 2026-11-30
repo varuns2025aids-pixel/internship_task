@@ -1,4 +1,4 @@
-export default function TaskCard({ task }) {
+export default function TaskCard({ task, onDelete }) {
   return (
     <article className="task-card">
       <header className="task-card__head">
@@ -25,6 +25,9 @@ export default function TaskCard({ task }) {
           ))}
         </ul>
       )}
+      <button className="text-button" type="button" onClick={() => onDelete(task.id)}>
+        Delete
+      </button>
     </article>
   );
 }

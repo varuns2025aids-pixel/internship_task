@@ -1,0 +1,76 @@
+import { Router } from "express";
+import Task from "../models/Task.js";
+import User from "../models/User.js";
+import { asyncHandler, AppError } from "../middleware/errors.js";
+import { validate } from "../middleware/validate.js";
+import { idParamSchema, taskCreateSchema, taskQuerySchema, taskUpdateSchema } from "../schemas.js";
+
+const router = Router();
+
+async function ensureUserExists(userId) {
+  if (userId && !(await User.exists({ _id: userId }))) {
+    throw new AppError("User not found", 404);
+  }
+}
+
+function toTaskData(payload) {
+  const { userId, ...fields } = payload;
+  return { ...fields, ...(userId !== undefined && { user: userId }) };
+}
+
+router.get(
+  "/",
+  validate(taskQuerySchema, "query"),
+  asyncHandler(async (req, res) => {
+    const filter = req.validatedQuery.userId ? { user: req.validatedQuery.userId } : {};
+    const tasks = await Task.find(filter).sort({ createdAt: -1 });
+    res.json({ data: tasks });
+  })
+);
+
+router.post(
+  "/",
+  validate(taskCreateSchema),
+  asyncHandler(async (req, res) => {
+    await ensureUserExists(req.body.userId);
+    const task = await Task.create(toTaskData(req.body));
+    res.status(201).json({ data: task });
+  })
+);
+
+router.get(
+  "/:id",
+  validate(idParamSchema, "params"),
+  asyncHandler(async (req, res) => {
+    const task = await Task.findById(req.params.id);
+    if (!task) throw new AppError("Task not found", 404);
+    res.json({ data: task });
+  })
+);
+
+router.patch(
+  "/:id",
+  validate(idParamSchema, "params"),
+  validate(taskUpdateSchema),
+  asyncHandler(async (req, res) => {
+    await ensureUserExists(req.body.userId);
+    const task = await Task.findByIdAndUpdate(req.params.id, toTaskData(req.body), {
+      new: true,
+      runValidators: true,
+    });
+    if (!task) throw new AppError("Task not found", 404);
+    res.json({ data: task });
+  })
+);
+
+router.delete(
+  "/:id",
+  validate(idParamSchema, "params"),
+  asyncHandler(async (req, res) => {
+    const task = await Task.findByIdAndDelete(req.params.id);
+    if (!task) throw new AppError("Task not found", 404);
+    res.status(204).end();
+  })
+);
+
+export default router;

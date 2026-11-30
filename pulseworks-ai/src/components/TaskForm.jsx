@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { taskSchema, PRIORITIES, parseTags } from "../schemas/taskSchema";
@@ -27,6 +28,7 @@ function Field({ label, name, error, children }) {
 }
 
 export default function TaskForm({ onCreate }) {
+  const [submitError, setSubmitError] = useState("");
   const {
     register,
     handleSubmit,
@@ -41,15 +43,19 @@ export default function TaskForm({ onCreate }) {
 
   const descLen = watch("description")?.length ?? 0;
 
-  const submit = (values) => {
-    onCreate({
-      id: crypto.randomUUID(),
-      ...values,
-      title: values.title.trim(),
-      description: values.description.trim(),
-      tags: parseTags(values.tags),
-    });
-    reset(defaults);
+  const submit = async (values) => {
+    setSubmitError("");
+    try {
+      await onCreate({
+        ...values,
+        title: values.title.trim(),
+        description: values.description.trim(),
+        tags: parseTags(values.tags),
+      });
+      reset(defaults);
+    } catch (error) {
+      setSubmitError(error.message);
+    }
   };
 
   return (
@@ -90,6 +96,7 @@ export default function TaskForm({ onCreate }) {
       <button className="btn" type="submit" disabled={isSubmitting}>
         Add task
       </button>
+      {submitError && <p className="field__error" role="alert">{submitError}</p>}
     </form>
   );
 }
