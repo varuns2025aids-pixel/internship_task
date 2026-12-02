@@ -3,11 +3,18 @@ import express from "express";
 import helmet from "helmet";
 import tasksRouter from "./routes/tasks.js";
 import usersRouter from "./routes/users.js";
+import { createAuthRouter } from "./routes/auth.js";
+import { createAuthMiddleware, requireRole } from "./middleware/auth.js";
 import { AppError, errorHandler, notFoundHandler } from "./middleware/errors.js";
 
-export function createApp({ allowedOrigins = ["http://localhost:5173"] } = {}) {
+export function createApp({
+  allowedOrigins = ["http://localhost:5173"],
+  jwtSecret = process.env.JWT_SECRET,
+  cookieSecure = process.env.NODE_ENV === "production",
+} = {}) {
   const app = express();
   const origins = new Set(allowedOrigins);
+  const authenticate = createAuthMiddleware(jwtSecret);
 
   app.disable("x-powered-by");
   app.use(helmet());
@@ -19,13 +26,15 @@ export function createApp({ allowedOrigins = ["http://localhost:5173"] } = {}) {
       },
       methods: ["GET", "POST", "PATCH", "DELETE"],
       allowedHeaders: ["Content-Type"],
+      credentials: true,
     })
   );
   app.use(express.json({ limit: "20kb" }));
 
   app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
-  app.use("/api/tasks", tasksRouter);
-  app.use("/api/users", usersRouter);
+  app.use("/api/auth", createAuthRouter({ jwtSecret, cookieSecure }));
+  app.use("/api/tasks", authenticate, tasksRouter);
+  app.use("/api/users", authenticate, requireRole("admin"), usersRouter);
   app.use(notFoundHandler);
   app.use(errorHandler);
 

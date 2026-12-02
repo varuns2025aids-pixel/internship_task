@@ -12,6 +12,8 @@ const userSchema = new mongoose.Schema(
       match: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
       unique: true,
     },
+    passwordHash: { type: String, required: true, select: false },
+    role: { type: String, enum: ["admin", "member"], default: "member", required: true },
   },
   { timestamps: true, toJSON: { virtuals: true }, toObject: { virtuals: true } }
 );
@@ -24,6 +26,7 @@ userSchema.set("toJSON", {
   transform(_document, result) {
     delete result._id;
     delete result.__v;
+    delete result.passwordHash;
     return result;
   },
 });

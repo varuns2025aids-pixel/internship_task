@@ -3,10 +3,15 @@
 ## Run
 ```
 npm install
+```
+Set `MONGODB_URI` (or `MONGO_URI`), `JWT_SECRET` (at least 32 characters), and
+`CORS_ORIGINS` in `.env`. Create the initial admin interactively, then start
+the API:
+```
+npm run create-admin
 npm run dev:api
 ```
-Set `MONGODB_URI` (or `MONGO_URI`) and `CORS_ORIGINS` in `.env`, then in a
-second terminal run:
+In a second terminal run:
 ```
 npm run dev
 ```
@@ -24,3 +29,18 @@ task in MongoDB. To enable image uploads, configure
 `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` only
 in the backend `.env`; never expose the API secret through frontend environment
 variables.
+
+## Authentication and access
+
+Users can register as members and sign in at the application. Passwords are
+hashed with bcrypt; the API issues a one-day JWT in an HttpOnly, SameSite=Lax
+cookie and reloads the account role for each authenticated request. Set a
+strong, private `JWT_SECRET` (at least 32 characters). Keep the API and frontend
+on the same site so the browser can send the cookie.
+
+Public registration always creates a member. The one-time `npm run create-admin`
+command prompts for an email, confirms it, and promotes an existing account or
+creates the initial admin. Passwords are entered without being echoed and
+hashed before storage. The command refuses to run once an admin exists. Admins
+can manage users through `/api/users` (including role changes); members can only
+access and manage their own tasks.

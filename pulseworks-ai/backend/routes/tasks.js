@@ -28,7 +28,9 @@ router.get(
   "/",
   validate(taskQuerySchema, "query"),
   asyncHandler(async (req, res) => {
-    const filter = req.validatedQuery.userId ? { user: req.validatedQuery.userId } : {};
+    const filter = req.user.role === "admin"
+      ? (req.validatedQuery.userId ? { user: req.validatedQuery.userId } : {})
+      : { user: req.user._id };
     const tasks = await Task.find(filter).sort({ createdAt: -1 });
     res.json({ data: tasks });
   })
@@ -41,10 +43,13 @@ router.post(
   parseTaskMultipartFields,
   validate(taskCreateSchema),
   asyncHandler(async (req, res) => {
-    await ensureUserExists(req.body.userId);
+    const ownerId = req.user.role === "admin" && req.body.userId
+      ? req.body.userId
+      : req.user._id;
+    await ensureUserExists(ownerId);
     const attachment = req.file ? await uploadTaskAttachment(req.file) : null;
     const task = await Task.create({
-      ...toTaskData(req.body),
+      ...toTaskData({ ...req.body, userId: ownerId }),
       attachment,
     });
     res.status(201).json({ data: task });
@@ -55,7 +60,10 @@ router.get(
   "/:id",
   validate(idParamSchema, "params"),
   asyncHandler(async (req, res) => {
-    const task = await Task.findById(req.params.id);
+    const filter = req.user.role === "admin"
+      ? { _id: req.params.id }
+      : { _id: req.params.id, user: req.user._id };
+    const task = await Task.findOne(filter);
     if (!task) throw new AppError("Task not found", 404);
     res.json({ data: task });
   })
@@ -66,8 +74,16 @@ router.patch(
   validate(idParamSchema, "params"),
   validate(taskUpdateSchema),
   asyncHandler(async (req, res) => {
-    await ensureUserExists(req.body.userId);
-    const task = await Task.findByIdAndUpdate(req.params.id, toTaskData(req.body), {
+    const filter = req.user.role === "admin"
+      ? { _id: req.params.id }
+      : { _id: req.params.id, user: req.user._id };
+    if (req.user.role === "admin" && req.body.userId) {
+      await ensureUserExists(req.body.userId);
+    }
+    const updateData = req.user.role === "admin"
+      ? toTaskData(req.body)
+      : toTaskData({ ...req.body, userId: undefined });
+    const task = await Task.findOneAndUpdate(filter, updateData, {
       new: true,
       runValidators: true,
     });
@@ -80,7 +96,10 @@ router.delete(
   "/:id",
   validate(idParamSchema, "params"),
   asyncHandler(async (req, res) => {
-    const task = await Task.findByIdAndDelete(req.params.id);
+    const filter = req.user.role === "admin"
+      ? { _id: req.params.id }
+      : { _id: req.params.id, user: req.user._id };
+    const task = await Task.findOneAndDelete(filter);
     if (!task) throw new AppError("Task not found", 404);
     res.status(204).end();
   })

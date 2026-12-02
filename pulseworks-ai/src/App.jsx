@@ -4,7 +4,8 @@ import Navbar from "./components/Navbar";
 import Sidebar from "./components/Sidebar";
 import TaskCard from "./components/TaskCard";
 import TaskForm from "./components/TaskForm";
-import { taskApi } from "./lib/api";
+import AuthForm from "./components/AuthForm";
+import { authApi, taskApi } from "./lib/api";
 
 const API_URL = "https://jsonplaceholder.typicode.com/todos?userId=1&_limit=5";
 
@@ -207,27 +208,76 @@ function Tasks({ tasks, onCreate, onDelete }) {
 export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [active, setActive] = useState("tasks");
+  const [user, setUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [authError, setAuthError] = useState("");
   const [tasks, setTasks] = useState([]);
   const [loadError, setLoadError] = useState("");
   const [taskError, setTaskError] = useState("");
 
   useEffect(() => {
     let activeRequest = true;
-    taskApi.list()
-      .then((items) => {
-        if (activeRequest) setTasks(items);
+    authApi.me()
+      .then((authenticatedUser) => {
+        if (activeRequest) setUser(authenticatedUser);
       })
       .catch((error) => {
-        if (activeRequest) setLoadError(error.message);
+        if (activeRequest && error.status !== 401) setAuthError(error.message);
+      })
+      .finally(() => {
+        if (activeRequest) setAuthLoading(false);
       });
     return () => {
       activeRequest = false;
     };
   }, []);
 
+  useEffect(() => {
+    if (!user) {
+      setTasks([]);
+      return undefined;
+    }
+    let activeRequest = true;
+    setLoadError("");
+    taskApi.list()
+      .then((items) => {
+        if (activeRequest) setTasks(items);
+      })
+      .catch((error) => {
+        if (activeRequest) {
+          setLoadError(error.message);
+          if (error.status === 401) setUser(null);
+        }
+      });
+    return () => {
+      activeRequest = false;
+    };
+  }, [user]);
+
+  const authenticate = async (mode, credentials) => {
+    const authenticatedUser = await authApi[mode](credentials);
+    setAuthError("");
+    setUser(authenticatedUser);
+  };
+
+  const logout = async () => {
+    try {
+      await authApi.logout();
+      setUser(null);
+      setAuthError("");
+    } catch (error) {
+      setAuthError(error.message);
+    }
+  };
+
   const createTask = async (task) => {
-    const created = await taskApi.create(task);
-    setTasks((previous) => [created, ...previous]);
+    try {
+      const created = await taskApi.create(task);
+      setTasks((previous) => [created, ...previous]);
+    } catch (error) {
+      if (error.status === 401) setUser(null);
+      throw error;
+    }
   };
 
   const deleteTask = async (id) => {
@@ -237,13 +287,23 @@ export default function App() {
       setTasks((previous) => previous.filter((task) => task.id !== id));
     } catch (error) {
       setTaskError(error.message);
+      if (error.status === 401) setUser(null);
     }
   };
 
   return (
     <div className="app">
       <SystemBanner />
-      <Navbar onMenuClick={() => setSidebarOpen((open) => !open)} />
+      {authLoading ? (
+        <main className="auth-page"><p role="status">Checking your session…</p></main>
+      ) : !user ? (
+        <>
+          {authError && <p className="field__error auth-error" role="alert">{authError}</p>}
+          <AuthForm onAuthenticate={authenticate} />
+        </>
+      ) : (
+      <>
+      <Navbar user={user} onLogout={logout} onMenuClick={() => setSidebarOpen((open) => !open)} />
       <div className="shell">
         <Sidebar
           open={sidebarOpen}
@@ -252,6 +312,7 @@ export default function App() {
           onClose={() => setSidebarOpen(false)}
         />
         <main className="content">
+          {authError && <p className="field__error" role="alert">{authError}</p>}
           {active === "tasks" && (
             <>
               {loadError && <p className="field__error" role="alert">Couldn’t load tasks: {loadError}</p>}
@@ -263,6 +324,8 @@ export default function App() {
           {active === "settings" && <Settings />}
         </main>
       </div>
+      </>
+      )}
     </div>
   );
 }

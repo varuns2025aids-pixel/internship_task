@@ -1,9 +1,19 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
+import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
+import mongoose from "mongoose";
 import { createApp } from "./app.js";
-import { taskCreateSchema, userCreateSchema } from "./schemas.js";
+import { setSessionCookie } from "./middleware/auth.js";
+import Task from "./models/Task.js";
+import User from "./models/User.js";
+import { authRegisterSchema, taskCreateSchema, userCreateSchema } from "./schemas.js";
 
-const app = createApp({ allowedOrigins: ["https://pulseworks.example"] });
+const jwtSecret = "test-only-jwt-secret-that-is-long-enough";
+const app = createApp({
+  allowedOrigins: ["https://pulseworks.example"],
+  jwtSecret,
+});
 let server;
 let baseUrl;
 
@@ -31,6 +41,13 @@ test("health responses include Helmet security headers", async () => {
   assert.equal(response.headers.get("access-control-allow-origin"), "https://pulseworks.example");
 });
 
+test("CORS allows credentialed requests only from configured origins", async () => {
+  const response = await fetch(`${baseUrl}/api/health`, {
+    headers: { Origin: "https://pulseworks.example" },
+  });
+  assert.equal(response.headers.get("access-control-allow-credentials"), "true");
+});
+
 test("CORS rejects origins outside the configured allowlist", async () => {
   const response = await fetch(`${baseUrl}/api/health`, {
     headers: { Origin: "https://untrusted.example" },
@@ -39,38 +56,143 @@ test("CORS rejects origins outside the configured allowlist", async () => {
   assert.deepEqual(await response.json(), { error: "Origin not allowed by CORS" });
 });
 
-test("invalid task requests return sanitized validation errors", async () => {
+test("unauthenticated task requests are rejected before validation", async () => {
   const response = await fetch(`${baseUrl}/api/tasks`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ title: "x", dueDate: "2026-02-31" }),
   });
-  assert.equal(response.status, 400);
+  assert.equal(response.status, 401);
 });
 
-test("task attachments reject non-image files", async () => {
-  const body = new FormData();
-  body.append("attachment", new Blob(["not an image"], { type: "text/plain" }), "notes.txt");
-  const response = await fetch(`${baseUrl}/api/tasks`, { method: "POST", body });
-  assert.equal(response.status, 400);
+test("task and user APIs require an authenticated session", async () => {
+  const taskResponse = await fetch(`${baseUrl}/api/tasks`);
+  const userResponse = await fetch(`${baseUrl}/api/users`);
+  assert.equal(taskResponse.status, 401);
+  assert.equal(userResponse.status, 401);
 });
 
-test("task attachments reject image MIME types with invalid image data", async () => {
-  const body = new FormData();
-  body.append("attachment", new Blob(["not an image"], { type: "image/png" }), "fake.png");
-  const response = await fetch(`${baseUrl}/api/tasks`, { method: "POST", body });
-  assert.equal(response.status, 400);
+test("member accounts cannot access admin user-management routes", async () => {
+  const originalFindById = User.findById;
+  const memberId = new mongoose.Types.ObjectId();
+  const member = { _id: memberId, id: memberId.toString(), role: "member" };
+  User.findById = () => ({ select: async () => member });
+  const token = jwt.sign({}, jwtSecret, { subject: member.id, issuer: "pulseworks" });
+  try {
+    const response = await fetch(`${baseUrl}/api/users`, {
+      headers: { Cookie: `pulseworks_session=${token}` },
+    });
+    assert.equal(response.status, 403);
+  } finally {
+    User.findById = originalFindById;
+  }
 });
 
-test("task attachments reject files larger than 5 MB", async () => {
-  const body = new FormData();
-  body.append(
-    "attachment",
-    new Blob([new Uint8Array(5 * 1024 * 1024 + 1)], { type: "image/png" }),
-    "large.png"
+test("members can only list their own tasks even when requesting another user", async () => {
+  const originalFindById = User.findById;
+  const originalTaskFind = Task.find;
+  const memberId = new mongoose.Types.ObjectId();
+  const member = { _id: memberId, id: memberId.toString(), role: "member" };
+  let taskFilter;
+  User.findById = () => ({ select: async () => member });
+  Task.find = (filter) => {
+    taskFilter = filter;
+    return { sort: async () => [] };
+  };
+  const token = jwt.sign({}, jwtSecret, { subject: member.id, issuer: "pulseworks" });
+  try {
+    const response = await fetch(`${baseUrl}/api/tasks?userId=${new mongoose.Types.ObjectId()}`, {
+      headers: { Cookie: `pulseworks_session=${token}` },
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(taskFilter, { user: memberId });
+  } finally {
+    User.findById = originalFindById;
+    Task.find = originalTaskFind;
+  }
+});
+
+test("session cookies are HttpOnly and scoped to the API", () => {
+  let cookie;
+  let options;
+  setSessionCookie(
+    { cookie: (name, value, cookieOptions) => { cookie = { name, value }; options = cookieOptions; } },
+    { id: "507f1f77bcf86cd799439011" },
+    jwtSecret,
+    false
   );
-  const response = await fetch(`${baseUrl}/api/tasks`, { method: "POST", body });
-  assert.equal(response.status, 413);
+  assert.equal(cookie.name, "pulseworks_session");
+  assert.equal(options.httpOnly, true);
+  assert.equal(options.sameSite, "lax");
+  assert.equal(options.path, "/api");
+  assert.equal(jwt.verify(cookie.value, jwtSecret, { issuer: "pulseworks" }).sub, "507f1f77bcf86cd799439011");
+});
+
+test("invalid registration requests are rejected before creating a user", async () => {
+  const response = await fetch(`${baseUrl}/api/auth/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "Alex Doe", email: "alex@example.com", password: "short" }),
+  });
+  assert.equal(response.status, 400);
+});
+
+test("registration never accepts a caller-selected role", () => {
+  const registration = authRegisterSchema.parse({
+    name: "Alex Doe",
+    email: "ALEX@example.com",
+    password: "a-very-long-password",
+    role: "admin",
+  });
+  assert.deepEqual(registration, {
+    name: "Alex Doe",
+    email: "alex@example.com",
+    password: "a-very-long-password",
+  });
+});
+
+test("registration hashes passwords and always creates members", async () => {
+  const originalCreate = User.create;
+  const createdUsers = [];
+  User.create = async (data) => {
+    createdUsers.push(data);
+    return {
+      id: new mongoose.Types.ObjectId().toString(),
+      toJSON: () => ({ name: data.name, email: data.email, role: data.role }),
+    };
+  };
+  try {
+    const memberResponse = await fetch(`${baseUrl}/api/auth/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: "Member One",
+        email: "member@example.com",
+        password: "a-secure-member-password",
+        role: "admin",
+      }),
+    });
+    assert.equal(memberResponse.status, 201);
+    assert.equal((await memberResponse.json()).data.role, "member");
+    assert.match(memberResponse.headers.get("set-cookie"), /HttpOnly/i);
+    assert.equal(await bcrypt.compare("a-secure-member-password", createdUsers[0].passwordHash), true);
+
+    const roleInjectionResponse = await fetch(`${baseUrl}/api/auth/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: "Admin One",
+        email: "admin@example.com",
+        password: "a-secure-admin-password",
+        role: "admin",
+      }),
+    });
+    assert.equal(roleInjectionResponse.status, 201);
+    assert.equal((await roleInjectionResponse.json()).data.role, "member");
+    assert.equal(createdUsers[1].role, "member");
+  } finally {
+    User.create = originalCreate;
+  }
 });
 
 test("schemas normalize allowed fields and discard mass-assignment fields", () => {

@@ -4,6 +4,7 @@ async function request(path, options = {}) {
   const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
   const response = await fetch(`${API_URL}${path}`, {
     ...options,
+    credentials: "include",
     headers: {
       ...(options.body && !isFormData ? { "Content-Type": "application/json" } : {}),
       ...options.headers,
@@ -12,11 +13,37 @@ async function request(path, options = {}) {
 
   if (!response.ok) {
     const result = await response.json().catch(() => null);
-    throw new Error(result?.error || `Request failed (${response.status})`);
+    const error = new Error(result?.error || `Request failed (${response.status})`);
+    error.status = response.status;
+    throw error;
   }
   if (response.status === 204) return null;
   return response.json();
 }
+
+export const authApi = {
+  async register(credentials) {
+    const result = await request("/auth/register", {
+      method: "POST",
+      body: JSON.stringify(credentials),
+    });
+    return result.data;
+  },
+  async login(credentials) {
+    const result = await request("/auth/login", {
+      method: "POST",
+      body: JSON.stringify(credentials),
+    });
+    return result.data;
+  },
+  async me() {
+    const result = await request("/auth/me");
+    return result.data;
+  },
+  logout() {
+    return request("/auth/logout", { method: "POST" });
+  },
+};
 
 export const taskApi = {
   async list() {

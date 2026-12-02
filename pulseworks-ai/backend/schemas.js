@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-const emailSchema = z.string().trim().toLowerCase().email().max(254);
+export const emailSchema = z.string().trim().toLowerCase().email().max(254);
 const nameSchema = z.string().trim().min(2).max(80);
 const dateSchema = z
   .string()
@@ -16,16 +16,39 @@ const tagsSchema = z
   .max(5);
 
 const objectIdSchema = z.string().regex(/^[a-f\d]{24}$/i, "Invalid user identifier");
+export const passwordSchema = z
+  .string()
+  .min(12, "Password must be at least 12 characters")
+  .refine((value) => Buffer.byteLength(value, "utf8") <= 72, "Password must be at most 72 bytes");
 
 export const userCreateSchema = z.object({
   name: nameSchema,
   email: emailSchema,
 });
 
-export const userUpdateSchema = userCreateSchema.partial().refine(
-  (value) => Object.keys(value).length > 0,
-  "Provide at least one field to update"
-);
+export const authRegisterSchema = z.object({
+  name: nameSchema,
+  email: emailSchema,
+  password: passwordSchema,
+});
+
+export const authLoginSchema = z.object({
+  email: emailSchema,
+  password: z.string().min(1).max(72),
+});
+
+export const adminUserCreateSchema = userCreateSchema.extend({
+  password: passwordSchema,
+  role: z.enum(["admin", "member"]).optional().default("member"),
+});
+
+export const userUpdateSchema = z
+  .object({
+    name: nameSchema.optional(),
+    email: emailSchema.optional(),
+    role: z.enum(["admin", "member"]).optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, "Provide at least one field to update");
 
 const taskFields = {
   title: z.string().trim().min(3).max(80),

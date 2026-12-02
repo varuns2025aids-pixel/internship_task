@@ -1,10 +1,23 @@
 import { Router } from "express";
+import bcrypt from "bcryptjs";
 import User from "../models/User.js";
 import { asyncHandler, AppError } from "../middleware/errors.js";
 import { validate } from "../middleware/validate.js";
-import { idParamSchema, userCreateSchema, userUpdateSchema } from "../schemas.js";
+import {
+  adminUserCreateSchema,
+  idParamSchema,
+  userUpdateSchema,
+} from "../schemas.js";
 
 const router = Router();
+
+async function ensureAdminWillRemain(userId) {
+  const user = await User.findById(userId);
+  if (!user) throw new AppError("User not found", 404);
+  if (user.role === "admin" && (await User.countDocuments({ role: "admin" })) <= 1) {
+    throw new AppError("Cannot remove or demote the last admin", 409);
+  }
+}
 
 router.get(
   "/",
@@ -16,9 +29,11 @@ router.get(
 
 router.post(
   "/",
-  validate(userCreateSchema),
+  validate(adminUserCreateSchema),
   asyncHandler(async (req, res) => {
-    const user = await User.create(req.body);
+    const { password, ...userData } = req.body;
+    const passwordHash = await bcrypt.hash(password, 12);
+    const user = await User.create({ ...userData, passwordHash });
     res.status(201).json({ data: user });
   })
 );
@@ -38,6 +53,9 @@ router.patch(
   validate(idParamSchema, "params"),
   validate(userUpdateSchema),
   asyncHandler(async (req, res) => {
+    if (req.body.role === "member") {
+      await ensureAdminWillRemain(req.params.id);
+    }
     const user = await User.findByIdAndUpdate(req.params.id, req.body, {
       new: true,
       runValidators: true,
@@ -51,6 +69,7 @@ router.delete(
   "/:id",
   validate(idParamSchema, "params"),
   asyncHandler(async (req, res) => {
+    await ensureAdminWillRemain(req.params.id);
     const user = await User.findByIdAndDelete(req.params.id);
     if (!user) throw new AppError("User not found", 404);
     res.status(204).end();
