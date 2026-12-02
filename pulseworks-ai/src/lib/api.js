@@ -1,10 +1,11 @@
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:4000/api";
 
 async function request(path, options = {}) {
+  const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
   const response = await fetch(`${API_URL}${path}`, {
     ...options,
     headers: {
-      ...(options.body ? { "Content-Type": "application/json" } : {}),
+      ...(options.body && !isFormData ? { "Content-Type": "application/json" } : {}),
       ...options.headers,
     },
   });
@@ -23,7 +24,18 @@ export const taskApi = {
     return result.data;
   },
   async create(task) {
-    const result = await request("/tasks", { method: "POST", body: JSON.stringify(task) });
+    const { attachment, ...fields } = task;
+    let body;
+    if (attachment) {
+      body = new FormData();
+      for (const [key, value] of Object.entries(fields)) {
+        body.append(key, key === "tags" ? JSON.stringify(value) : String(value));
+      }
+      body.append("attachment", attachment);
+    } else {
+      body = JSON.stringify(fields);
+    }
+    const result = await request("/tasks", { method: "POST", body });
     return result.data;
   },
   remove(id) {

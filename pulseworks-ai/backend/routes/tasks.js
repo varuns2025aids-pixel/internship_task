@@ -3,6 +3,12 @@ import Task from "../models/Task.js";
 import User from "../models/User.js";
 import { asyncHandler, AppError } from "../middleware/errors.js";
 import { validate } from "../middleware/validate.js";
+import { uploadTaskAttachment } from "../lib/cloudinary.js";
+import {
+  parseTaskMultipartFields,
+  receiveTaskAttachment,
+  validateTaskAttachment,
+} from "../middleware/taskAttachment.js";
 import { idParamSchema, taskCreateSchema, taskQuerySchema, taskUpdateSchema } from "../schemas.js";
 
 const router = Router();
@@ -30,10 +36,17 @@ router.get(
 
 router.post(
   "/",
+  receiveTaskAttachment,
+  validateTaskAttachment,
+  parseTaskMultipartFields,
   validate(taskCreateSchema),
   asyncHandler(async (req, res) => {
     await ensureUserExists(req.body.userId);
-    const task = await Task.create(toTaskData(req.body));
+    const attachment = req.file ? await uploadTaskAttachment(req.file) : null;
+    const task = await Task.create({
+      ...toTaskData(req.body),
+      attachment,
+    });
     res.status(201).json({ data: task });
   })
 );

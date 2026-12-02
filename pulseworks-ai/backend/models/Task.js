@@ -30,6 +30,14 @@ const taskSchema = new mongoose.Schema(
         "Task tags must be lowercase alphanumeric values or hyphens, with at most 5 tags",
       ],
     },
+    attachment: {
+      type: String,
+      default: null,
+      validate: {
+        validator: (value) => value === null || /^https:\/\//i.test(value),
+        message: "Task attachment URLs must use HTTPS",
+      },
+    },
     user: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
   },
   { timestamps: true, toJSON: { virtuals: true }, toObject: { virtuals: true } }

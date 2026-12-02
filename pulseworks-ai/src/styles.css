@@ -43,6 +43,7 @@ button { font: inherit; cursor: pointer; }
 .task-card__head { display: flex; justify-content: space-between; gap: 8px; align-items: start; }
 .task-card h3 { margin: 0; font-size: 16px; }
 .task-card__desc { color: var(--muted); font-size: 14px; }
+.task-card__attachment { display: block; width: 100%; max-height: 220px; margin: 12px 0; border-radius: 8px; object-fit: cover; }
 .task-card__meta { display: flex; gap: 16px; margin: 8px 0; font-size: 13px; }
 .task-card__meta dt { color: var(--muted); } .task-card__meta dd { margin: 0; }
 .badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; text-transform: capitalize; }

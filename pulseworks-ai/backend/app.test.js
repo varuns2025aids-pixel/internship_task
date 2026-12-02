@@ -48,6 +48,31 @@ test("invalid task requests return sanitized validation errors", async () => {
   assert.equal(response.status, 400);
 });
 
+test("task attachments reject non-image files", async () => {
+  const body = new FormData();
+  body.append("attachment", new Blob(["not an image"], { type: "text/plain" }), "notes.txt");
+  const response = await fetch(`${baseUrl}/api/tasks`, { method: "POST", body });
+  assert.equal(response.status, 400);
+});
+
+test("task attachments reject image MIME types with invalid image data", async () => {
+  const body = new FormData();
+  body.append("attachment", new Blob(["not an image"], { type: "image/png" }), "fake.png");
+  const response = await fetch(`${baseUrl}/api/tasks`, { method: "POST", body });
+  assert.equal(response.status, 400);
+});
+
+test("task attachments reject files larger than 5 MB", async () => {
+  const body = new FormData();
+  body.append(
+    "attachment",
+    new Blob([new Uint8Array(5 * 1024 * 1024 + 1)], { type: "image/png" }),
+    "large.png"
+  );
+  const response = await fetch(`${baseUrl}/api/tasks`, { method: "POST", body });
+  assert.equal(response.status, 413);
+});
+
 test("schemas normalize allowed fields and discard mass-assignment fields", () => {
   const user = userCreateSchema.parse({
     name: "  Alex Doe ",

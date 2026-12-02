@@ -3,10 +3,10 @@ import mongoose from "mongoose";
 import { createApp } from "./app.js";
 
 const port = Number(process.env.API_PORT || 4000);
-const mongoUri = process.env.MONGODB_URI;
+const mongoUri = process.env.MONGODB_URI || process.env.MONGO_URI;
 
 if (!mongoUri) {
-  throw new Error("MONGODB_URI must be set before starting the API");
+  throw new Error("MONGODB_URI or MONGO_URI must be set before starting the API");
 }
 
 const allowedOrigins = (process.env.CORS_ORIGINS || "http://localhost:5173")

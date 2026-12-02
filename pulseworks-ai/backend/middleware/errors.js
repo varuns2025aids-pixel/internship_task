@@ -32,6 +32,12 @@ export function errorHandler(error, _req, res, _next) {
   } else if (error.type === "entity.too.large") {
     statusCode = 413;
     message = "Request body is too large";
+  } else if (error.name === "MulterError") {
+    statusCode = error.code === "LIMIT_FILE_SIZE" ? 413 : 400;
+    message =
+      error.code === "LIMIT_FILE_SIZE"
+        ? "Attachment must be 5 MB or smaller"
+        : "Invalid attachment upload";
   }
 
   if (statusCode >= 500) console.error(error);

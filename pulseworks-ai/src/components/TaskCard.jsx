@@ -6,6 +6,11 @@ export default function TaskCard({ task, onDelete }) {
         <span className={`badge badge--${task.priority}`}>{task.priority}</span>
       </header>
       {task.description && <p className="task-card__desc">{task.description}</p>}
+      {task.attachment && (
+        <a href={task.attachment} target="_blank" rel="noreferrer">
+          <img className="task-card__attachment" src={task.attachment} alt={`${task.title} attachment`} loading="lazy" />
+        </a>
+      )}
       <dl className="task-card__meta">
         <div>
           <dt>Due</dt>
