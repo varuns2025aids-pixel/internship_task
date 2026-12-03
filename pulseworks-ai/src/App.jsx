@@ -179,7 +179,7 @@ function Settings() {
   );
 }
 
-function Tasks({ tasks, onCreate, onDelete }) {
+function Tasks({ tasks, onCreate, onUpdate, onDelete, editingTask, onEdit, onCancelEdit }) {
   return (
     <div className="page">
       <div className="page-heading">
@@ -191,13 +191,13 @@ function Tasks({ tasks, onCreate, onDelete }) {
         <span className="date-chip">{tasks.length} {tasks.length === 1 ? "task" : "tasks"}</span>
       </div>
       <div className="tasks-layout">
-        <section><TaskForm onCreate={onCreate} /></section>
+        <section><TaskForm onCreate={onCreate} onUpdate={onUpdate} editingTask={editingTask} onCancelEdit={onCancelEdit} /></section>
         <section className="task-list-section">
           <div className="section-title"><div><h3>Your tasks</h3><p>Everything you’re working on</p></div><span className="count-chip">{tasks.length}</span></div>
           {tasks.length === 0 ? (
             <div className="empty-state"><span>✦</span><strong>No tasks yet</strong><p>Create your first task to get the ball rolling.</p></div>
           ) : (
-            <div className="grid">{tasks.map((task) => <TaskCard key={task.id} task={task} onDelete={onDelete} />)}</div>
+            <div className="grid">{tasks.map((task) => <TaskCard key={task.id} task={task} onEdit={onEdit} onDelete={onDelete} />)}</div>
           )}
         </section>
       </div>
@@ -214,6 +214,7 @@ export default function App() {
   const [tasks, setTasks] = useState([]);
   const [loadError, setLoadError] = useState("");
   const [taskError, setTaskError] = useState("");
+  const [editingTask, setEditingTask] = useState(null);
 
   useEffect(() => {
     let activeRequest = true;
@@ -291,6 +292,17 @@ export default function App() {
     }
   };
 
+  const updateTask = async (id, task) => {
+    try {
+      const updated = await taskApi.update(id, task);
+      setTasks((previous) => previous.map((item) => (item.id === id ? updated : item)));
+      setEditingTask(null);
+    } catch (error) {
+      if (error.status === 401) setUser(null);
+      throw error;
+    }
+  };
+
   return (
     <div className="app">
       <SystemBanner />
@@ -317,7 +329,15 @@ export default function App() {
             <>
               {loadError && <p className="field__error" role="alert">Couldn’t load tasks: {loadError}</p>}
               {taskError && <p className="field__error" role="alert">{taskError}</p>}
-              <Tasks tasks={tasks} onCreate={createTask} onDelete={deleteTask} />
+              <Tasks
+                tasks={tasks}
+                onCreate={createTask}
+                onUpdate={updateTask}
+                onDelete={deleteTask}
+                editingTask={editingTask}
+                onEdit={setEditingTask}
+                onCancelEdit={() => setEditingTask(null)}
+              />
             </>
           )}
           {active === "analytics" && <Analytics tasks={tasks} />}

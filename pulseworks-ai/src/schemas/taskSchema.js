@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 export const PRIORITIES = ["low", "medium", "high"];
+export const STATUSES = ["pending", "in-progress", "completed"];
 
 export const parseTags = (str = "") =>
   str
@@ -24,6 +25,7 @@ export const taskSchema = z.object({
   description: z.string().trim().max(500, "Description must be 500 characters or fewer"),
 
   priority: z.enum(PRIORITIES),
+  status: z.enum(STATUSES),
 
   assignee: z
     .string()

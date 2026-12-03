@@ -1,12 +1,13 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { taskSchema, PRIORITIES, parseTags } from "../schemas/taskSchema";
+import { taskSchema, PRIORITIES, STATUSES, parseTags } from "../schemas/taskSchema";
 
 const defaults = {
   title: "",
   description: "",
   priority: "medium",
+  status: "pending",
   assignee: "",
   dueDate: "",
   tags: "",
@@ -29,7 +30,7 @@ function Field({ label, name, error, children }) {
   );
 }
 
-export default function TaskForm({ onCreate }) {
+export default function TaskForm({ onCreate, onUpdate, editingTask, onCancelEdit }) {
   const [submitError, setSubmitError] = useState("");
   const [attachment, setAttachment] = useState(null);
   const [attachmentError, setAttachmentError] = useState("");
@@ -48,16 +49,37 @@ export default function TaskForm({ onCreate }) {
 
   const descLen = watch("description")?.length ?? 0;
 
+  useEffect(() => {
+    if (!editingTask) {
+      reset(defaults);
+      return;
+    }
+    reset({
+      title: editingTask.title || "",
+      description: editingTask.description || "",
+      priority: editingTask.priority || "medium",
+      status: editingTask.status || "pending",
+      assignee: editingTask.assignee || "",
+      dueDate: editingTask.dueDate || "",
+      tags: (editingTask.tags || []).join(", "),
+    });
+  }, [editingTask, reset]);
+
   const submit = async (values) => {
     setSubmitError("");
     try {
-      await onCreate({
+      const valuesToSave = {
         ...values,
         title: values.title.trim(),
         description: values.description.trim(),
         tags: parseTags(values.tags),
-        ...(attachment && { attachment }),
-      });
+        ...(!editingTask && attachment && { attachment }),
+      };
+      if (editingTask) {
+        await onUpdate(editingTask.id, valuesToSave);
+      } else {
+        await onCreate(valuesToSave);
+      }
       reset(defaults);
       setAttachment(null);
       if (attachmentInput.current) attachmentInput.current.value = "";
@@ -86,7 +108,7 @@ export default function TaskForm({ onCreate }) {
 
   return (
     <form className="task-form" onSubmit={handleSubmit(submit)} noValidate>
-      <h2>Create task</h2>
+      <h2>{editingTask ? "Edit task" : "Create task"}</h2>
 
       <Field label="Title *" name="title" error={errors.title}>
         <input id="title" {...register("title")} aria-invalid={!!errors.title} />
@@ -106,6 +128,18 @@ export default function TaskForm({ onCreate }) {
             ))}
           </select>
         </Field>
+        <Field label="Status" name="status" error={errors.status}>
+          <select id="status" {...register("status")}>
+            {STATUSES.map((status) => (
+              <option key={status} value={status}>
+                {status}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
+
+      <div className="row">
         <Field label="Due date *" name="dueDate" error={errors.dueDate}>
           <input id="dueDate" type="date" {...register("dueDate")} aria-invalid={!!errors.dueDate} />
         </Field>
@@ -132,8 +166,13 @@ export default function TaskForm({ onCreate }) {
       </Field>
 
       <button className="btn" type="submit" disabled={isSubmitting}>
-        Add task
+        {editingTask ? "Update task" : "Add task"}
       </button>
+      {editingTask && (
+        <button className="btn btn--secondary" type="button" onClick={onCancelEdit}>
+          Cancel editing
+        </button>
+      )}
       {submitError && <p className="field__error" role="alert">{submitError}</p>}
     </form>
   );

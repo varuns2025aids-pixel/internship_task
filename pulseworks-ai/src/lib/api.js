@@ -68,4 +68,10 @@ export const taskApi = {
   remove(id) {
     return request(`/tasks/${encodeURIComponent(id)}`, { method: "DELETE" });
   },
+  update(id, task) {
+    return request(`/tasks/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(task),
+    }).then((result) => result.data);
+  },
 };

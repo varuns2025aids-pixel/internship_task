@@ -48,6 +48,10 @@ button { font: inherit; cursor: pointer; }
 .task-card h3 { margin: 0; font-size: 16px; }
 .task-card__desc { color: var(--muted); font-size: 14px; }
 .task-card__attachment { display: block; width: 100%; max-height: 220px; margin: 12px 0; border-radius: 8px; object-fit: cover; }
+.task-card__badges { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.task-card__actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 10px; }
+.text-button--danger { color: var(--danger); }
+.badge--status { background: #eef2ff; color: #4f46e5; }
 .task-card__meta { display: flex; gap: 16px; margin: 8px 0; font-size: 13px; }
 .task-card__meta dt { color: var(--muted); } .task-card__meta dd { margin: 0; }
 .badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; text-transform: capitalize; }
@@ -167,6 +171,7 @@ body { color: #20233a; }
 .row { display: flex; gap: 12px; }
 .btn { width: 100%; padding: 10px; background: var(--primary); color: #fff; border: 0; border-radius: 8px; }
 .btn:disabled { opacity: .6; }
+.btn--secondary { margin-top: 8px; background: #fff; color: #6558e8; border: 1px solid #dedfeb; }
 
 /* Responsive */
 @media (max-width: 900px) {

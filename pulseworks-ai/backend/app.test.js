@@ -214,6 +214,7 @@ test("schemas normalize allowed fields and discard mass-assignment fields", () =
     title: "Review sprint",
     description: "",
     priority: "medium",
+    status: "pending",
     assignee: "",
     dueDate: tomorrow,
     tags: ["urgent-1"],

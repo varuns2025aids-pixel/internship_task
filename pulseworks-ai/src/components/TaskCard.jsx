@@ -1,9 +1,12 @@
-export default function TaskCard({ task, onDelete }) {
+export default function TaskCard({ task, onEdit, onDelete }) {
   return (
     <article className="task-card">
       <header className="task-card__head">
         <h3>{task.title}</h3>
-        <span className={`badge badge--${task.priority}`}>{task.priority}</span>
+        <div className="task-card__badges">
+          <span className={`badge badge--${task.priority}`}>{task.priority}</span>
+          <span className="badge badge--status">{task.status || "pending"}</span>
+        </div>
       </header>
       {task.description && <p className="task-card__desc">{task.description}</p>}
       {task.attachment && (
@@ -30,9 +33,14 @@ export default function TaskCard({ task, onDelete }) {
           ))}
         </ul>
       )}
-      <button className="text-button" type="button" onClick={() => onDelete(task.id)}>
-        Delete
-      </button>
+      <div className="task-card__actions">
+        <button className="text-button" type="button" onClick={() => onEdit(task)}>
+          Edit
+        </button>
+        <button className="text-button text-button--danger" type="button" onClick={() => onDelete(task.id)}>
+          Delete
+        </button>
+      </div>
     </article>
   );
 }
