@@ -3,6 +3,7 @@ import express from "express";
 import helmet from "helmet";
 import tasksRouter from "./routes/tasks.js";
 import usersRouter from "./routes/users.js";
+import { createAiRouter } from "./routes/ai.js";
 import { createAuthRouter } from "./routes/auth.js";
 import { createAuthMiddleware, requireRole } from "./middleware/auth.js";
 import { AppError, errorHandler, notFoundHandler } from "./middleware/errors.js";
@@ -11,6 +12,7 @@ export function createApp({
   allowedOrigins = ["http://localhost:5173"],
   jwtSecret = process.env.JWT_SECRET,
   cookieSecure = process.env.NODE_ENV === "production",
+  summaryGenerator,
 } = {}) {
   const app = express();
   const origins = new Set(allowedOrigins);
@@ -33,6 +35,7 @@ export function createApp({
 
   app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
   app.use("/api/auth", createAuthRouter({ jwtSecret, cookieSecure }));
+  app.use("/api/ai", authenticate, createAiRouter({ summaryGenerator }));
   app.use("/api/tasks", authenticate, tasksRouter);
   app.use("/api/users", authenticate, requireRole("admin"), usersRouter);
   app.use(notFoundHandler);

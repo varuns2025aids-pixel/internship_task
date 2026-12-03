@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { aiApi } from "../lib/api";
 import { taskSchema, PRIORITIES, STATUSES, parseTags } from "../schemas/taskSchema";
 
 const defaults = {
@@ -32,6 +33,8 @@ function Field({ label, name, error, children }) {
 
 export default function TaskForm({ onCreate, onUpdate, editingTask, onCancelEdit }) {
   const [submitError, setSubmitError] = useState("");
+  const [summaryError, setSummaryError] = useState("");
+  const [isSummarizing, setIsSummarizing] = useState(false);
   const [attachment, setAttachment] = useState(null);
   const [attachmentError, setAttachmentError] = useState("");
   const attachmentInput = useRef(null);
@@ -40,6 +43,8 @@ export default function TaskForm({ onCreate, onUpdate, editingTask, onCancelEdit
     handleSubmit,
     reset,
     watch,
+    getValues,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(taskSchema),
@@ -48,6 +53,27 @@ export default function TaskForm({ onCreate, onUpdate, editingTask, onCancelEdit
   });
 
   const descLen = watch("description")?.length ?? 0;
+
+  const summarize = async () => {
+    setSummaryError("");
+    setIsSummarizing(true);
+    try {
+      const values = getValues();
+      const summary = await aiApi.summarizeTask({
+        title: values.title,
+        description: values.description,
+        priority: values.priority,
+        status: values.status,
+        dueDate: values.dueDate,
+        tags: parseTags(values.tags),
+      });
+      setValue("description", summary, { shouldDirty: true, shouldValidate: true });
+    } catch (error) {
+      setSummaryError(error.message);
+    } finally {
+      setIsSummarizing(false);
+    }
+  };
 
   useEffect(() => {
     if (!editingTask) {
@@ -117,6 +143,16 @@ export default function TaskForm({ onCreate, onUpdate, editingTask, onCancelEdit
       <Field label={`Description (${descLen}/500)`} name="description" error={errors.description}>
         <textarea id="description" rows={3} {...register("description")} />
       </Field>
+      <button
+        className="btn btn--secondary"
+        type="button"
+        onClick={summarize}
+        disabled={isSummarizing || isSubmitting}
+      >
+        {isSummarizing ? "Summarizing…" : "Summarize with AI"}
+      </button>
+      <p className="field__hint">Task details are sent to the configured AI provider. Avoid sensitive information.</p>
+      {summaryError && <p className="field__error" role="alert">{summaryError}</p>}
 
       <div className="row">
         <Field label="Priority" name="priority" error={errors.priority}>

@@ -19,6 +19,13 @@ Open the URL shown in the terminal (usually http://localhost:5173).
 
 `.env` is pre-copied from `.env.example`. Edit `VITE_SYSTEM_BANNER_MESSAGE` / `VITE_SYSTEM_BANNER_LEVEL` and restart the dev server to change the banner.
 
+AI task summaries are generated through the authenticated backend route
+`POST /api/ai/summarize`, limited to five requests per user per minute. Configure
+`OPENAI_API_KEY` only in the backend `.env`; `OPENAI_BASE_URL` and
+`OPENAI_MODEL` can be set for an OpenAI-compatible provider. The default uses
+OpenRouter's API and `nvidia/nemotron-3-ultra-550b-a55b:free`. The browser never
+receives the API key.
+
 The API listens on port `4000` by default. It provides task CRUD at `/api/tasks`,
 user CRUD at `/api/users`, and a health check at `/api/health`. CORS allows only
 the origins listed in `CORS_ORIGINS` (comma-separated).

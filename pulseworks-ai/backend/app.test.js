@@ -7,12 +7,14 @@ import { createApp } from "./app.js";
 import { setSessionCookie } from "./middleware/auth.js";
 import Task from "./models/Task.js";
 import User from "./models/User.js";
-import { authRegisterSchema, taskCreateSchema, userCreateSchema } from "./schemas.js";
+import { summarizeTask } from "./lib/ai.js";
+import { authRegisterSchema, taskCreateSchema, taskSummarySchema, userCreateSchema } from "./schemas.js";
 
 const jwtSecret = "test-only-jwt-secret-that-is-long-enough";
 const app = createApp({
   allowedOrigins: ["https://pulseworks.example"],
   jwtSecret,
+  summaryGenerator: async ({ title }) => `Summary of: ${title}`,
 });
 let server;
 let baseUrl;
@@ -70,6 +72,79 @@ test("task and user APIs require an authenticated session", async () => {
   const userResponse = await fetch(`${baseUrl}/api/users`);
   assert.equal(taskResponse.status, 401);
   assert.equal(userResponse.status, 401);
+});
+
+test("AI summary requests require authentication and are rate limited per user", async () => {
+  const unauthenticated = await fetch(`${baseUrl}/api/ai/summarize`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title: "Review sprint" }),
+  });
+  assert.equal(unauthenticated.status, 401);
+
+  const originalFindById = User.findById;
+  const memberId = new mongoose.Types.ObjectId();
+  const member = { _id: memberId, id: memberId.toString(), role: "member" };
+  User.findById = () => ({ select: async () => member });
+  const token = jwt.sign({}, jwtSecret, { subject: member.id, issuer: "pulseworks" });
+  try {
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const response = await fetch(`${baseUrl}/api/ai/summarize`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: `pulseworks_session=${token}`,
+        },
+        body: JSON.stringify({ title: "Review sprint" }),
+      });
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), { data: { summary: "Summary of: Review sprint" } });
+    }
+
+    const limited = await fetch(`${baseUrl}/api/ai/summarize`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: `pulseworks_session=${token}`,
+      },
+      body: JSON.stringify({ title: "Review sprint" }),
+    });
+    assert.equal(limited.status, 429);
+  } finally {
+    User.findById = originalFindById;
+  }
+});
+
+test("AI summary proxy uses server-side credentials and parses provider summaries", async () => {
+  const originalFetch = globalThis.fetch;
+  const originalApiKey = process.env.OPENAI_API_KEY;
+  const originalBaseUrl = process.env.OPENAI_BASE_URL;
+  const originalModel = process.env.OPENAI_MODEL;
+  let capturedRequest;
+  process.env.OPENAI_API_KEY = "test-api-key-not-real";
+  process.env.OPENAI_BASE_URL = "https://ai-provider.example/v1/";
+  process.env.OPENAI_MODEL = "test-model";
+  globalThis.fetch = async (url, options) => {
+    capturedRequest = { url, options };
+    return new Response(JSON.stringify({
+      choices: [{ message: { content: "Review sprint goals and owners." } }],
+    }), { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+  try {
+    const summary = await summarizeTask({ title: "Review sprint" });
+    assert.equal(summary, "Review sprint goals and owners.");
+    assert.equal(capturedRequest.url, "https://ai-provider.example/v1/chat/completions");
+    assert.equal(capturedRequest.options.headers.Authorization, "Bearer test-api-key-not-real");
+    assert.equal(JSON.parse(capturedRequest.options.body).model, "test-model");
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalApiKey === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = originalApiKey;
+    if (originalBaseUrl === undefined) delete process.env.OPENAI_BASE_URL;
+    else process.env.OPENAI_BASE_URL = originalBaseUrl;
+    if (originalModel === undefined) delete process.env.OPENAI_MODEL;
+    else process.env.OPENAI_MODEL = originalModel;
+  }
 });
 
 test("member accounts cannot access admin user-management routes", async () => {
@@ -200,6 +275,24 @@ test("schemas normalize allowed fields and discard mass-assignment fields", () =
     name: "  Alex Doe ",
     email: "  ALEX@example.com ",
     isAdmin: true,
+  });
+
+  test("task summary schema bounds input and drops unrecognized fields", () => {
+    assert.deepEqual(taskSummarySchema.parse({
+      title: "  Review sprint ",
+      status: "in-progress",
+      priority: "high",
+      tags: ["  Urgent-1 "],
+      userId: "attacker-controlled",
+    }), {
+      title: "Review sprint",
+      description: "",
+      priority: "high",
+      status: "in-progress",
+      dueDate: "",
+      tags: ["urgent-1"],
+    });
+    assert.equal(taskSummarySchema.safeParse({ title: "x".repeat(81) }).success, false);
   });
   assert.deepEqual(user, { name: "Alex Doe", email: "alex@example.com" });
 

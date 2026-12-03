@@ -85,5 +85,14 @@ export const taskUpdateSchema = z
   })
   .refine((value) => Object.keys(value).length > 0, "Provide at least one field to update");
 
+export const taskSummarySchema = z.object({
+  title: taskFields.title,
+  description: taskFields.description.optional().default(""),
+  priority: taskFields.priority.optional().default("medium"),
+  status: taskFields.status.optional().default("pending"),
+  dueDate: z.string().trim().max(40).optional().default(""),
+  tags: taskFields.tags.optional().default([]),
+});
+
 export const idParamSchema = z.object({ id: objectIdSchema });
 export const taskQuerySchema = z.object({ userId: objectIdSchema.optional() });

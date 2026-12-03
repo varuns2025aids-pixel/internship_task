@@ -75,3 +75,13 @@ export const taskApi = {
     }).then((result) => result.data);
   },
 };
+
+export const aiApi = {
+  async summarizeTask(task) {
+    const result = await request("/ai/summarize", {
+      method: "POST",
+      body: JSON.stringify(task),
+    });
+    return result.data.summary;
+  },
+};
