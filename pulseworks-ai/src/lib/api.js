@@ -85,3 +85,31 @@ export const aiApi = {
     return result.data.summary;
   },
 };
+
+export const workspaceApi = {
+  async activity() {
+    const result = await request("/activity");
+    return result.data;
+  },
+  async messages() {
+    const result = await request("/chat/messages");
+    return result.data;
+  },
+  async sendMessage(body) {
+    const result = await request("/chat/messages", {
+      method: "POST",
+      body: JSON.stringify({ body }),
+    });
+    return result.data;
+  },
+  async notifications() {
+    const result = await request("/notifications");
+    return { items: result.data, unreadCount: result.unreadCount };
+  },
+  markNotificationRead(id) {
+    return request(`/notifications/${encodeURIComponent(id)}/read`, { method: "PATCH" });
+  },
+  markAllNotificationsRead() {
+    return request("/notifications/read-all", { method: "PATCH" });
+  },
+};

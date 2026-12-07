@@ -5,6 +5,7 @@ import tasksRouter from "./routes/tasks.js";
 import usersRouter from "./routes/users.js";
 import { createAiRouter } from "./routes/ai.js";
 import { createAuthRouter } from "./routes/auth.js";
+import { activityRouter, chatRouter, notificationsRouter } from "./routes/workspace.js";
 import { createAuthMiddleware, requireRole } from "./middleware/auth.js";
 import { AppError, errorHandler, notFoundHandler } from "./middleware/errors.js";
 
@@ -36,6 +37,9 @@ export function createApp({
   app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
   app.use("/api/auth", createAuthRouter({ jwtSecret, cookieSecure }));
   app.use("/api/ai", authenticate, createAiRouter({ summaryGenerator }));
+  app.use("/api/activity", authenticate, activityRouter);
+  app.use("/api/chat", authenticate, chatRouter);
+  app.use("/api/notifications", authenticate, notificationsRouter);
   app.use("/api/tasks", authenticate, tasksRouter);
   app.use("/api/users", authenticate, requireRole("admin"), usersRouter);
   app.use(notFoundHandler);

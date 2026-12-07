@@ -94,5 +94,9 @@ export const taskSummarySchema = z.object({
   tags: taskFields.tags.optional().default([]),
 });
 
+export const chatMessageSchema = z.object({
+  body: z.string().trim().min(1, "Message cannot be empty").max(1000, "Message must be 1000 characters or fewer"),
+});
+
 export const idParamSchema = z.object({ id: objectIdSchema });
 export const taskQuerySchema = z.object({ userId: objectIdSchema.optional() });

@@ -1,14 +1,21 @@
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 import { after, before, test } from "node:test";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
+import { Server as SocketServer } from "socket.io";
+import { io as createSocketClient } from "socket.io-client";
 import { createApp } from "./app.js";
+import { attachRealtime } from "./lib/realtime.js";
 import { setSessionCookie } from "./middleware/auth.js";
 import Task from "./models/Task.js";
 import User from "./models/User.js";
+import Activity from "./models/Activity.js";
+import ChatMessage from "./models/ChatMessage.js";
+import Notification from "./models/Notification.js";
 import { summarizeTask } from "./lib/ai.js";
-import { authRegisterSchema, taskCreateSchema, taskSummarySchema, userCreateSchema } from "./schemas.js";
+import { authRegisterSchema, chatMessageSchema, taskCreateSchema, taskSummarySchema, userCreateSchema } from "./schemas.js";
 
 const jwtSecret = "test-only-jwt-secret-that-is-long-enough";
 const app = createApp({
@@ -17,11 +24,18 @@ const app = createApp({
   summaryGenerator: async ({ title }) => `Summary of: ${title}`,
 });
 let server;
+let io;
 let baseUrl;
 
 before(async () => {
+  server = createServer(app);
+  io = new SocketServer(server, {
+    cors: { origin: ["https://pulseworks.example"], credentials: true },
+  });
+  app.set("io", io);
+  attachRealtime(io, jwtSecret);
   await new Promise((resolve) => {
-    server = app.listen(0, () => {
+    server.listen(0, () => {
       baseUrl = `http://127.0.0.1:${server.address().port}`;
       resolve();
     });
@@ -29,9 +43,7 @@ before(async () => {
 });
 
 after(async () => {
-  await new Promise((resolve, reject) => {
-    server.close((error) => (error ? reject(error) : resolve()));
-  });
+  await new Promise((resolve) => io.close(resolve));
 });
 
 test("health responses include Helmet security headers", async () => {
@@ -70,8 +82,132 @@ test("unauthenticated task requests are rejected before validation", async () =>
 test("task and user APIs require an authenticated session", async () => {
   const taskResponse = await fetch(`${baseUrl}/api/tasks`);
   const userResponse = await fetch(`${baseUrl}/api/users`);
+  const activityResponse = await fetch(`${baseUrl}/api/activity`);
+  const chatResponse = await fetch(`${baseUrl}/api/chat/messages`);
+  const notificationResponse = await fetch(`${baseUrl}/api/notifications`);
   assert.equal(taskResponse.status, 401);
   assert.equal(userResponse.status, 401);
+  assert.equal(activityResponse.status, 401);
+  assert.equal(chatResponse.status, 401);
+  assert.equal(notificationResponse.status, 401);
+});
+
+test("Socket.IO rejects unauthenticated clients and accepts the session cookie", async () => {
+  const unauthenticated = createSocketClient(baseUrl, {
+    transports: ["websocket"],
+    reconnection: false,
+  });
+  const connectionError = await new Promise((resolve) => {
+    unauthenticated.once("connect_error", resolve);
+  });
+  assert.equal(connectionError.message, "Authentication required");
+  unauthenticated.disconnect();
+
+  const originalFindById = User.findById;
+  const memberId = new mongoose.Types.ObjectId();
+  const member = { _id: memberId, id: memberId.toString(), name: "Team Member", role: "member" };
+  User.findById = () => ({ select: async () => member });
+  const token = jwt.sign({}, jwtSecret, { subject: member.id, issuer: "pulseworks" });
+  const authenticated = createSocketClient(baseUrl, {
+    extraHeaders: { Cookie: `pulseworks_session=${token}` },
+    transports: ["websocket"],
+    reconnection: false,
+  });
+  try {
+    await new Promise((resolve, reject) => {
+      authenticated.once("connect", resolve);
+      authenticated.once("connect_error", reject);
+    });
+    const workspaceSockets = await io.in("workspace").fetchSockets();
+    assert.ok(workspaceSockets.some((socket) => socket.id === authenticated.id));
+  } finally {
+    authenticated.disconnect();
+    User.findById = originalFindById;
+  }
+});
+
+test("authenticated chat persists messages and broadcasts workspace activity and recipient notifications", async () => {
+  const originals = {
+    findById: User.findById,
+    find: User.find,
+    createMessage: ChatMessage.create,
+    createActivity: Activity.create,
+    insertNotifications: Notification.insertMany,
+  };
+  const senderId = new mongoose.Types.ObjectId();
+  const recipientId = new mongoose.Types.ObjectId();
+  const users = new Map([
+    [senderId.toString(), { _id: senderId, id: senderId.toString(), name: "Sender", role: "member" }],
+    [recipientId.toString(), { _id: recipientId, id: recipientId.toString(), name: "Recipient", role: "member" }],
+  ]);
+  const senderToken = jwt.sign({}, jwtSecret, { subject: senderId.toString(), issuer: "pulseworks" });
+  const recipientToken = jwt.sign({}, jwtSecret, { subject: recipientId.toString(), issuer: "pulseworks" });
+  let insertedNotifications;
+  User.findById = (id) => ({ select: async () => users.get(id.toString()) });
+  User.find = () => ({ select: async () => [{ _id: recipientId }] });
+  ChatMessage.create = async (data) => ({
+    ...data,
+    id: new mongoose.Types.ObjectId().toString(),
+    createdAt: new Date().toISOString(),
+  });
+  Activity.create = async (data) => ({
+    ...data,
+    _id: new mongoose.Types.ObjectId(),
+    createdAt: new Date().toISOString(),
+  });
+  Notification.insertMany = async (items) => {
+    insertedNotifications = items;
+    return items.map((item) => ({
+      ...item,
+      id: new mongoose.Types.ObjectId().toString(),
+      _id: new mongoose.Types.ObjectId(),
+      readAt: null,
+      createdAt: new Date().toISOString(),
+    }));
+  };
+
+  const connect = (token) => new Promise((resolve, reject) => {
+    const client = createSocketClient(baseUrl, {
+      extraHeaders: { Cookie: `pulseworks_session=${token}` },
+      transports: ["websocket"],
+      reconnection: false,
+    });
+    client.once("connect", () => resolve(client));
+    client.once("connect_error", reject);
+  });
+  let senderSocket;
+  let recipientSocket;
+  try {
+    [senderSocket, recipientSocket] = await Promise.all([connect(senderToken), connect(recipientToken)]);
+    const activityReceived = new Promise((resolve) => recipientSocket.once("activity:new", resolve));
+    const messageReceived = new Promise((resolve) => recipientSocket.once("chat:message", resolve));
+    const notificationReceived = new Promise((resolve) => recipientSocket.once("notification:new", resolve));
+    const response = await fetch(`${baseUrl}/api/chat/messages`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: `pulseworks_session=${senderToken}`,
+      },
+      body: JSON.stringify({ body: "  Hello workspace  " }),
+    });
+
+    assert.equal(response.status, 201);
+    const { data } = await response.json();
+    assert.equal(data.body, "Hello workspace");
+    assert.equal(data.senderName, "Sender");
+    assert.deepEqual(insertedNotifications.map((item) => item.recipient), [recipientId]);
+    assert.equal((await messageReceived).body, "Hello workspace");
+    assert.equal((await activityReceived).type, "chat.message");
+    assert.equal((await notificationReceived).type, "chat");
+  } finally {
+    senderSocket?.disconnect();
+    recipientSocket?.disconnect();
+    User.findById = originals.findById;
+    User.find = originals.find;
+    ChatMessage.create = originals.createMessage;
+    Activity.create = originals.createActivity;
+    Notification.insertMany = originals.insertNotifications;
+  }
 });
 
 test("AI summary requests require authentication and are rate limited per user", async () => {
@@ -276,24 +412,6 @@ test("schemas normalize allowed fields and discard mass-assignment fields", () =
     email: "  ALEX@example.com ",
     isAdmin: true,
   });
-
-  test("task summary schema bounds input and drops unrecognized fields", () => {
-    assert.deepEqual(taskSummarySchema.parse({
-      title: "  Review sprint ",
-      status: "in-progress",
-      priority: "high",
-      tags: ["  Urgent-1 "],
-      userId: "attacker-controlled",
-    }), {
-      title: "Review sprint",
-      description: "",
-      priority: "high",
-      status: "in-progress",
-      dueDate: "",
-      tags: ["urgent-1"],
-    });
-    assert.equal(taskSummarySchema.safeParse({ title: "x".repeat(81) }).success, false);
-  });
   assert.deepEqual(user, { name: "Alex Doe", email: "alex@example.com" });
 
   const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
@@ -313,4 +431,25 @@ test("schemas normalize allowed fields and discard mass-assignment fields", () =
     tags: ["urgent-1"],
     userId: null,
   });
+});
+
+test("task summary and chat schemas discard unrecognized input and reject invalid messages", () => {
+  assert.deepEqual(taskSummarySchema.parse({
+    title: "  Review sprint ",
+    status: "in-progress",
+    priority: "high",
+    tags: ["  Urgent-1 "],
+    userId: "attacker-controlled",
+  }), {
+    title: "Review sprint",
+    description: "",
+    priority: "high",
+    status: "in-progress",
+    dueDate: "",
+    tags: ["urgent-1"],
+  });
+  assert.equal(taskSummarySchema.safeParse({ title: "x".repeat(81) }).success, false);
+  assert.deepEqual(chatMessageSchema.parse({ body: "  Hello team  ", extra: "discarded" }), { body: "Hello team" });
+  assert.equal(chatMessageSchema.safeParse({ body: " " }).success, false);
+  assert.equal(chatMessageSchema.safeParse({ body: "x".repeat(1001) }).success, false);
 });

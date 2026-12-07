@@ -1,5 +1,6 @@
 const LINKS = [
   { id: "tasks", label: "Tasks", icon: "✓" },
+  { id: "workspace", label: "Workspace", icon: "◉" },
   { id: "analytics", label: "Analytics", icon: "◷" },
   { id: "settings", label: "Settings", icon: "⚙" },
 ];

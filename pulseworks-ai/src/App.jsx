@@ -1,13 +1,24 @@
 import { useEffect, useState } from "react";
+import { io } from "socket.io-client";
 import SystemBanner from "./components/SystemBanner";
 import Navbar from "./components/Navbar";
 import Sidebar from "./components/Sidebar";
 import TaskCard from "./components/TaskCard";
 import TaskForm from "./components/TaskForm";
 import AuthForm from "./components/AuthForm";
-import { authApi, taskApi } from "./lib/api";
+import WorkspaceHub from "./components/WorkspaceHub";
+import { authApi, taskApi, workspaceApi } from "./lib/api";
 
 const API_URL = "https://jsonplaceholder.typicode.com/todos?userId=1&_limit=5";
+const BACKEND_URL = (import.meta.env.VITE_API_URL || "http://localhost:4000/api").replace(/\/api\/?$/, "");
+
+function mergeRecent(previous, incoming) {
+  const items = new Map(previous.map((item) => [item.id, item]));
+  for (const item of incoming) items.set(item.id, item);
+  return [...items.values()]
+    .sort((left, right) => new Date(right.createdAt) - new Date(left.createdAt))
+    .slice(0, 50);
+}
 
 function Analytics({ tasks }) {
   const [apiItems, setApiItems] = useState([]);
@@ -215,6 +226,12 @@ export default function App() {
   const [loadError, setLoadError] = useState("");
   const [taskError, setTaskError] = useState("");
   const [editingTask, setEditingTask] = useState(null);
+  const [activity, setActivity] = useState([]);
+  const [chatMessages, setChatMessages] = useState([]);
+  const [notifications, setNotifications] = useState([]);
+  const [workspaceError, setWorkspaceError] = useState("");
+  const [realtimeError, setRealtimeError] = useState("");
+  const [socketConnected, setSocketConnected] = useState(false);
 
   useEffect(() => {
     let activeRequest = true;
@@ -252,6 +269,79 @@ export default function App() {
       });
     return () => {
       activeRequest = false;
+    };
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) {
+      setActivity([]);
+      setChatMessages([]);
+      setNotifications([]);
+      setSocketConnected(false);
+      return undefined;
+    }
+
+    let activeRequest = true;
+    setWorkspaceError("");
+    setRealtimeError("");
+    const socket = io(BACKEND_URL, { withCredentials: true });
+
+    socket.on("connect", () => {
+      setSocketConnected(true);
+      setRealtimeError("");
+    });
+    socket.on("disconnect", () => setSocketConnected(false));
+    socket.on("connect_error", (error) => {
+      setSocketConnected(false);
+      setRealtimeError(`Live connection unavailable: ${error.message}`);
+    });
+    socket.on("activity:new", (item) => setActivity((previous) => mergeRecent(previous, [item])));
+    socket.on("chat:message", (item) => setChatMessages((previous) => mergeRecent(previous, [item])));
+    socket.on("notification:new", (item) => setNotifications((previous) => mergeRecent(previous, [item])));
+    socket.on("notification:read", ({ id }) => {
+      setNotifications((previous) => previous.map((item) =>
+        item.id === id ? { ...item, readAt: item.readAt || new Date().toISOString() } : item
+      ));
+    });
+    socket.on("notification:read-all", () => {
+      const readAt = new Date().toISOString();
+      setNotifications((previous) => previous.map((item) => ({ ...item, readAt })));
+    });
+
+    workspaceApi.activity()
+      .then((items) => {
+        if (activeRequest) setActivity((previous) => mergeRecent(previous, items));
+      })
+      .catch((error) => {
+        if (activeRequest) {
+          setWorkspaceError(error.message);
+          if (error.status === 401) setUser(null);
+        }
+      });
+    workspaceApi.messages()
+      .then((items) => {
+        if (activeRequest) setChatMessages((previous) => mergeRecent(previous, items));
+      })
+      .catch((error) => {
+        if (activeRequest) {
+          setWorkspaceError(error.message);
+          if (error.status === 401) setUser(null);
+        }
+      });
+    workspaceApi.notifications()
+      .then(({ items }) => {
+        if (activeRequest) setNotifications((previous) => mergeRecent(previous, items));
+      })
+      .catch((error) => {
+        if (activeRequest) {
+          setWorkspaceError(error.message);
+          if (error.status === 401) setUser(null);
+        }
+      });
+
+    return () => {
+      activeRequest = false;
+      socket.disconnect();
     };
   }, [user]);
 
@@ -303,6 +393,41 @@ export default function App() {
     }
   };
 
+  const sendWorkspaceMessage = async (body) => {
+    try {
+      const message = await workspaceApi.sendMessage(body);
+      setChatMessages((previous) => mergeRecent(previous, [message]));
+    } catch (error) {
+      if (error.status === 401) setUser(null);
+      throw error;
+    }
+  };
+
+  const markNotificationRead = async (id) => {
+    try {
+      const result = await workspaceApi.markNotificationRead(id);
+      setNotifications((previous) => previous.map((item) =>
+        item.id === id ? result.data : item
+      ));
+    } catch (error) {
+      setWorkspaceError(error.message);
+      if (error.status === 401) setUser(null);
+    }
+  };
+
+  const markAllNotificationsRead = async () => {
+    try {
+      await workspaceApi.markAllNotificationsRead();
+      const readAt = new Date().toISOString();
+      setNotifications((previous) => previous.map((item) => ({ ...item, readAt })));
+    } catch (error) {
+      setWorkspaceError(error.message);
+      if (error.status === 401) setUser(null);
+    }
+  };
+
+  const unreadCount = notifications.filter((item) => !item.readAt).length;
+
   return (
     <div className="app">
       <SystemBanner />
@@ -315,7 +440,15 @@ export default function App() {
         </>
       ) : (
       <>
-      <Navbar user={user} onLogout={logout} onMenuClick={() => setSidebarOpen((open) => !open)} />
+      <Navbar
+        user={user}
+        onLogout={logout}
+        onMenuClick={() => setSidebarOpen((open) => !open)}
+        notifications={notifications}
+        unreadCount={unreadCount}
+        onMarkRead={markNotificationRead}
+        onMarkAllRead={markAllNotificationsRead}
+      />
       <div className="shell">
         <Sidebar
           open={sidebarOpen}
@@ -341,6 +474,16 @@ export default function App() {
             </>
           )}
           {active === "analytics" && <Analytics tasks={tasks} />}
+          {active === "workspace" && (
+            <WorkspaceHub
+              activity={activity}
+              messages={chatMessages}
+              currentUser={user}
+              isConnected={socketConnected}
+              error={workspaceError || realtimeError}
+              onSendMessage={sendWorkspaceMessage}
+            />
+          )}
           {active === "settings" && <Settings />}
         </main>
       </div>

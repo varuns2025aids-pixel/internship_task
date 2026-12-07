@@ -4,7 +4,7 @@ import { AppError, asyncHandler } from "./errors.js";
 
 const sessionCookieName = "pulseworks_session";
 
-function readSessionCookie(req) {
+export function readSessionCookie(req) {
   const cookieHeader = req.headers.cookie || "";
   const sessionCookie = cookieHeader
     .split(";")
@@ -13,25 +13,28 @@ function readSessionCookie(req) {
   return sessionCookie ? sessionCookie.slice(sessionCookieName.length + 1) : null;
 }
 
+export async function authenticateSessionToken(token, jwtSecret) {
+  if (!token) throw new AppError("Authentication required", 401);
+  if (!jwtSecret) throw new AppError("Authentication is not configured", 503);
+
+  let payload;
+  try {
+    payload = jwt.verify(token, jwtSecret, {
+      algorithms: ["HS256"],
+      issuer: "pulseworks",
+    });
+  } catch {
+    throw new AppError("Invalid or expired session", 401);
+  }
+
+  const user = await User.findById(payload.sub).select("name email role");
+  if (!user) throw new AppError("Invalid or expired session", 401);
+  return user;
+}
+
 export function createAuthMiddleware(jwtSecret) {
   return asyncHandler(async (req, _res, next) => {
-    const token = readSessionCookie(req);
-    if (!token) throw new AppError("Authentication required", 401);
-    if (!jwtSecret) throw new AppError("Authentication is not configured", 503);
-
-    let payload;
-    try {
-      payload = jwt.verify(token, jwtSecret, {
-        algorithms: ["HS256"],
-        issuer: "pulseworks",
-      });
-    } catch {
-      throw new AppError("Invalid or expired session", 401);
-    }
-
-    const user = await User.findById(payload.sub).select("name email role");
-    if (!user) throw new AppError("Invalid or expired session", 401);
-    req.user = user;
+    req.user = await authenticateSessionToken(readSessionCookie(req), jwtSecret);
     next();
   });
 }

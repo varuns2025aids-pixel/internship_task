@@ -27,8 +27,12 @@ OpenRouter's API and `nvidia/nemotron-3-ultra-550b-a55b:free`. The browser never
 receives the API key.
 
 The API listens on port `4000` by default. It provides task CRUD at `/api/tasks`,
-user CRUD at `/api/users`, and a health check at `/api/health`. CORS allows only
-the origins listed in `CORS_ORIGINS` (comma-separated).
+user CRUD at `/api/users`, authenticated workspace activity and notifications
+at `/api/activity` and `/api/notifications`, and persisted shared chat at
+`/api/chat/messages`. Authenticated Socket.IO clients receive live activity,
+chat (`chat:message`), and personal notification (`notification:new`) events;
+workspace changes are sent as `activity:new`. CORS and WebSocket handshakes
+allow only the origins listed in `CORS_ORIGINS` (comma-separated).
 
 Tasks may include one JPEG, PNG, GIF, or WebP image attachment up to 5 MB.
 The API uploads images to Cloudinary and stores the resulting HTTPS URL with the

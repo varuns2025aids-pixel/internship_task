@@ -4,6 +4,7 @@ import User from "../models/User.js";
 import { asyncHandler, AppError } from "../middleware/errors.js";
 import { validate } from "../middleware/validate.js";
 import { uploadTaskAttachment } from "../lib/cloudinary.js";
+import { publishWorkspaceActivity } from "../lib/workspaceActivity.js";
 import {
   parseTaskMultipartFields,
   receiveTaskAttachment,
@@ -52,6 +53,12 @@ router.post(
       ...toTaskData({ ...req.body, userId: ownerId }),
       attachment,
     });
+    await publishWorkspaceActivity(req, {
+      type: "task.created",
+      actor: req.user,
+      message: "created a task",
+      notificationMessage: `${req.user.name} created a task`,
+    });
     res.status(201).json({ data: task });
   })
 );
@@ -88,6 +95,12 @@ router.patch(
       runValidators: true,
     });
     if (!task) throw new AppError("Task not found", 404);
+    await publishWorkspaceActivity(req, {
+      type: "task.updated",
+      actor: req.user,
+      message: "updated a task",
+      notificationMessage: `${req.user.name} updated a task`,
+    });
     res.json({ data: task });
   })
 );
@@ -101,6 +114,12 @@ router.delete(
       : { _id: req.params.id, user: req.user._id };
     const task = await Task.findOneAndDelete(filter);
     if (!task) throw new AppError("Task not found", 404);
+    await publishWorkspaceActivity(req, {
+      type: "task.deleted",
+      actor: req.user,
+      message: "deleted a task",
+      notificationMessage: `${req.user.name} deleted a task`,
+    });
     res.status(204).end();
   })
 );

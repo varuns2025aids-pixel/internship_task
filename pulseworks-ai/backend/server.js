@@ -1,6 +1,9 @@
 import "dotenv/config";
+import { createServer } from "node:http";
 import mongoose from "mongoose";
+import { Server } from "socket.io";
 import { createApp } from "./app.js";
+import { attachRealtime } from "./lib/realtime.js";
 
 const port = Number(process.env.API_PORT || 4000);
 const mongoUri = process.env.MONGODB_URI || process.env.MONGO_URI;
@@ -18,12 +21,32 @@ const allowedOrigins = (process.env.CORS_ORIGINS || "http://localhost:5173")
   .filter(Boolean);
 
 await mongoose.connect(mongoUri);
-const server = createApp({ allowedOrigins, jwtSecret }).listen(port, () => {
+const app = createApp({ allowedOrigins, jwtSecret });
+const server = createServer(app);
+const io = new Server(server, {
+  cors: {
+    origin(origin, callback) {
+      if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+      return callback(new Error("Origin not allowed by CORS"));
+    },
+    credentials: true,
+    methods: ["GET", "POST"],
+  },
+  allowRequest(request, callback) {
+    const origin = request.headers.origin;
+    if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+    return callback("Origin not allowed by CORS", false);
+  },
+});
+app.set("io", io);
+attachRealtime(io, jwtSecret);
+
+server.listen(port, () => {
   console.log(`PulseWorks API listening on port ${port}`);
 });
 
 async function shutdown() {
-  server.close(async () => {
+  io.close(async () => {
     await mongoose.disconnect();
     process.exit(0);
   });
