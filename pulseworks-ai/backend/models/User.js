@@ -24,6 +24,7 @@ userSchema.virtual("id").get(function getId() {
 
 userSchema.set("toJSON", {
   transform(_document, result) {
+    result.id = result._id.toString();
     delete result._id;
     delete result.__v;
     delete result.passwordHash;

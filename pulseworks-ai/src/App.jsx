@@ -190,7 +190,15 @@ function Settings() {
   );
 }
 
-function Tasks({ tasks, onCreate, onUpdate, onDelete, editingTask, onEdit, onCancelEdit }) {
+function Tasks({ tasks, searchQuery, onCreate, onUpdate, onDelete, editingTask, onEdit, onCancelEdit }) {
+  const query = searchQuery.trim().toLowerCase();
+  const visibleTasks = query
+    ? tasks.filter((task) =>
+        [task.title, task.description, task.assignee, task.dueDate, task.priority, task.status, ...task.tags]
+          .some((value) => value.toLowerCase().includes(query))
+      )
+    : tasks;
+
   return (
     <div className="page">
       <div className="page-heading">
@@ -204,11 +212,13 @@ function Tasks({ tasks, onCreate, onUpdate, onDelete, editingTask, onEdit, onCan
       <div className="tasks-layout">
         <section><TaskForm onCreate={onCreate} onUpdate={onUpdate} editingTask={editingTask} onCancelEdit={onCancelEdit} /></section>
         <section className="task-list-section">
-          <div className="section-title"><div><h3>Your tasks</h3><p>Everything you’re working on</p></div><span className="count-chip">{tasks.length}</span></div>
+          <div className="section-title"><div><h3>Your tasks</h3><p>Everything you’re working on</p></div><span className="count-chip">{visibleTasks.length}</span></div>
           {tasks.length === 0 ? (
             <div className="empty-state"><span>✦</span><strong>No tasks yet</strong><p>Create your first task to get the ball rolling.</p></div>
+          ) : visibleTasks.length === 0 ? (
+            <div className="empty-state"><strong>No matching tasks</strong><p>Try a different search term.</p></div>
           ) : (
-            <div className="grid">{tasks.map((task) => <TaskCard key={task.id} task={task} onEdit={onEdit} onDelete={onDelete} />)}</div>
+            <div className="grid">{visibleTasks.map((task) => <TaskCard key={task.id} task={task} onEdit={onEdit} onDelete={onDelete} />)}</div>
           )}
         </section>
       </div>
@@ -219,6 +229,7 @@ function Tasks({ tasks, onCreate, onUpdate, onDelete, editingTask, onEdit, onCan
 export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [active, setActive] = useState("tasks");
+  const [searchQuery, setSearchQuery] = useState("");
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [authError, setAuthError] = useState("");
@@ -284,7 +295,7 @@ export default function App() {
     let activeRequest = true;
     setWorkspaceError("");
     setRealtimeError("");
-    const socket = io(BACKEND_URL, { withCredentials: true });
+    const socket = io(BACKEND_URL, { withCredentials: true, path: "/api/socket.io" });
 
     socket.on("connect", () => {
       setSocketConnected(true);
@@ -443,6 +454,8 @@ export default function App() {
       <Navbar
         user={user}
         onLogout={logout}
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
         onMenuClick={() => setSidebarOpen((open) => !open)}
         notifications={notifications}
         unreadCount={unreadCount}
@@ -464,6 +477,7 @@ export default function App() {
               {taskError && <p className="field__error" role="alert">{taskError}</p>}
               <Tasks
                 tasks={tasks}
+                searchQuery={searchQuery}
                 onCreate={createTask}
                 onUpdate={updateTask}
                 onDelete={deleteTask}

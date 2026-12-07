@@ -24,6 +24,7 @@ await mongoose.connect(mongoUri);
 const app = createApp({ allowedOrigins, jwtSecret });
 const server = createServer(app);
 const io = new Server(server, {
+  path: "/api/socket.io",
   cors: {
     origin(origin, callback) {
       if (!origin || allowedOrigins.includes(origin)) return callback(null, true);

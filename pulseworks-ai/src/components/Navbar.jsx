@@ -4,6 +4,8 @@ export default function Navbar({
   onMenuClick,
   user,
   onLogout,
+  searchQuery,
+  onSearchChange,
   notifications = [],
   unreadCount = 0,
   onMarkAllRead,
@@ -22,6 +24,8 @@ export default function Navbar({
         type="search"
         placeholder="Search tasks…"
         aria-label="Search tasks"
+        value={searchQuery}
+        onChange={(event) => onSearchChange(event.target.value)}
       />
       <span className="navbar__identity">
         <strong>{user.name}</strong>

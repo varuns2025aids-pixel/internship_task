@@ -348,6 +348,22 @@ test("invalid registration requests are rejected before creating a user", async 
   assert.equal(response.status, 400);
 });
 
+test("login rejects accounts without password hashes", async () => {
+  const originalFindOne = User.findOne;
+  User.findOne = () => ({ select: async () => ({ passwordHash: undefined }) });
+  try {
+    const response = await fetch(`${baseUrl}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "member@example.com", password: "a-valid-password" }),
+    });
+    assert.equal(response.status, 401);
+    assert.deepEqual(await response.json(), { error: "Invalid email or password" });
+  } finally {
+    User.findOne = originalFindOne;
+  }
+});
+
 test("registration never accepts a caller-selected role", () => {
   const registration = authRegisterSchema.parse({
     name: "Alex Doe",
@@ -452,4 +468,25 @@ test("task summary and chat schemas discard unrecognized input and reject invali
   assert.deepEqual(chatMessageSchema.parse({ body: "  Hello team  ", extra: "discarded" }), { body: "Hello team" });
   assert.equal(chatMessageSchema.safeParse({ body: " " }).success, false);
   assert.equal(chatMessageSchema.safeParse({ body: "x".repeat(1001) }).success, false);
+});
+
+test("user and task responses expose stable ids without internal identifiers", () => {
+  const userDocument = new User({
+    name: "Alex Doe",
+    email: "alex@example.com",
+    passwordHash: "hashed-password",
+    role: "member",
+  });
+  const user = userDocument.toJSON();
+  assert.equal(user.id, userDocument._id.toString());
+  assert.equal("_id" in user, false);
+  assert.equal("passwordHash" in user, false);
+
+  const taskDocument = new Task({
+    title: "Review sprint",
+    dueDate: new Date(Date.now() + 86400000).toISOString().slice(0, 10),
+  });
+  const task = taskDocument.toJSON();
+  assert.equal(task.id, taskDocument._id.toString());
+  assert.equal("_id" in task, false);
 });

@@ -31,7 +31,8 @@ export function createAuthRouter({ jwtSecret, cookieSecure = false }) {
     validate(authLoginSchema),
     asyncHandler(async (req, res) => {
       const user = await User.findOne({ email: req.body.email }).select("+passwordHash");
-      const passwordMatches = user ? await bcrypt.compare(req.body.password, user.passwordHash) : false;
+      const passwordMatches =
+        user?.passwordHash ? await bcrypt.compare(req.body.password, user.passwordHash) : false;
       if (!passwordMatches) throw new AppError("Invalid email or password", 401);
       setSessionCookie(res, user, jwtSecret, cookieSecure);
       res.json(createAuthResponse(user));
