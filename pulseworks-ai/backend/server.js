@@ -5,7 +5,7 @@ import { Server } from "socket.io";
 import { createApp } from "./app.js";
 import { attachRealtime } from "./lib/realtime.js";
 
-const port = Number(process.env.API_PORT || 4000);
+const port = Number(process.env.PORT || process.env.API_PORT || 4000);
 const mongoUri = process.env.MONGODB_URI || process.env.MONGO_URI;
 const jwtSecret = process.env.JWT_SECRET;
 

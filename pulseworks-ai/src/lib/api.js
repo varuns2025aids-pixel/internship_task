@@ -1,4 +1,4 @@
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:4000/api";
+import { API_URL } from "./service";
 
 async function request(path, options = {}) {
   const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;

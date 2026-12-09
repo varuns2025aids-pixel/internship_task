@@ -8,10 +8,9 @@ import TaskForm from "./components/TaskForm";
 import AuthForm from "./components/AuthForm";
 import WorkspaceHub from "./components/WorkspaceHub";
 import { authApi, taskApi, workspaceApi } from "./lib/api";
+import { BACKEND_URL } from "./lib/service";
 
 const API_URL = "https://jsonplaceholder.typicode.com/todos?userId=1&_limit=5";
-const BACKEND_URL = (import.meta.env.VITE_API_URL || "http://localhost:4000/api").replace(/\/api\/?$/, "");
-
 function mergeRecent(previous, incoming) {
   const items = new Map(previous.map((item) => [item.id, item]));
   for (const item of incoming) items.set(item.id, item);
