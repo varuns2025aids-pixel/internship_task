@@ -57,7 +57,7 @@ export function setSessionCookie(res, user, jwtSecret, secure) {
   res.cookie(sessionCookieName, token, {
     httpOnly: true,
     secure,
-    sameSite: "lax",
+    sameSite: secure ? "none" : "lax",
     path: "/api",
     maxAge: 24 * 60 * 60 * 1000,
   });
@@ -67,7 +67,7 @@ export function clearSessionCookie(res, secure) {
   res.clearCookie(sessionCookieName, {
     httpOnly: true,
     secure,
-    sameSite: "lax",
+    sameSite: secure ? "none" : "lax",
     path: "/api",
   });
 }
