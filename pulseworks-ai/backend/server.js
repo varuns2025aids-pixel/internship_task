@@ -15,13 +15,16 @@ if (!mongoUri) {
 if (!jwtSecret || jwtSecret.length < 32) {
   throw new Error("JWT_SECRET must be set to at least 32 characters before starting the API");
 }
-const allowedOrigins = (
-  process.env.CORS_ORIGINS ||
-  "http://localhost:5173,https://internship-task-five-phi.vercel.app"
-)
+const defaultOrigins = [
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+  "https://internship-task-five-phi.vercel.app",
+];
+const configuredOrigins = (process.env.CORS_ORIGINS || "")
   .split(",")
   .map((origin) => origin.trim())
   .filter(Boolean);
+const allowedOrigins = [...new Set([...defaultOrigins, ...configuredOrigins])];
 
 await mongoose.connect(mongoUri);
 const app = createApp({ allowedOrigins, jwtSecret });
