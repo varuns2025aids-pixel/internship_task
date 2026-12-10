@@ -15,7 +15,10 @@ if (!mongoUri) {
 if (!jwtSecret || jwtSecret.length < 32) {
   throw new Error("JWT_SECRET must be set to at least 32 characters before starting the API");
 }
-const allowedOrigins = (process.env.CORS_ORIGINS || "http://localhost:5173")
+const allowedOrigins = (
+  process.env.CORS_ORIGINS ||
+  "http://localhost:5173,https://internship-task-five-phi.vercel.app"
+)
   .split(",")
   .map((origin) => origin.trim())
   .filter(Boolean);
