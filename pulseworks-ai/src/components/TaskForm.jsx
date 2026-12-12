@@ -15,6 +15,7 @@ const defaults = {
 };
 const maxAttachmentSize = 5 * 1024 * 1024;
 const allowedAttachmentTypes = ["image/jpeg", "image/png", "image/gif", "image/webp"];
+const allowedDocumentTypes = ["text/plain", "text/markdown", "text/csv", "application/json", "application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"];
 
 // Defined outside the form so inputs keep focus between renders
 function Field({ label, name, error, children }) {
@@ -36,6 +37,7 @@ export default function TaskForm({ onCreate, onUpdate, editingTask, onCancelEdit
   const [summaryError, setSummaryError] = useState("");
   const [isSummarizing, setIsSummarizing] = useState(false);
   const [attachment, setAttachment] = useState(null);
+  const [document, setDocument] = useState(null);
   const [attachmentError, setAttachmentError] = useState("");
   const attachmentInput = useRef(null);
   const {
@@ -100,6 +102,7 @@ export default function TaskForm({ onCreate, onUpdate, editingTask, onCancelEdit
         description: values.description.trim(),
         tags: parseTags(values.tags),
         ...(!editingTask && attachment && { attachment }),
+        ...(!editingTask && document && { document }),
       };
       if (editingTask) {
         await onUpdate(editingTask.id, valuesToSave);
@@ -108,10 +111,19 @@ export default function TaskForm({ onCreate, onUpdate, editingTask, onCancelEdit
       }
       reset(defaults);
       setAttachment(null);
+      setDocument(null);
       if (attachmentInput.current) attachmentInput.current.value = "";
     } catch (error) {
       setSubmitError(error.message);
     }
+  };
+
+  const selectDocument = (event) => {
+    const file = event.target.files?.[0] ?? null;
+    if (file && file.size > 10 * 1024 * 1024) return setAttachmentError("Document must be 10 MB or smaller");
+    if (file && !allowedDocumentTypes.includes(file.type)) return setAttachmentError("Choose a PDF, DOCX, TXT, Markdown, CSV, or JSON file");
+    setDocument(file);
+    setAttachmentError("");
   };
 
   const selectAttachment = (event) => {
@@ -199,6 +211,10 @@ export default function TaskForm({ onCreate, onUpdate, editingTask, onCancelEdit
           aria-invalid={!!attachmentError}
         />
         {attachmentError && <p className="field__error" role="alert">{attachmentError}</p>}
+      </Field>
+      <Field label="Document to ask questions about (max 10 MB)" name="document">
+        <input id="document" type="file" accept=".pdf,.docx,.txt,.md,.csv,.json" onChange={selectDocument} />
+        {document && <p className="field__hint">{document.name} will be indexed after the task is created.</p>}
       </Field>
 
       <button className="btn" type="submit" disabled={isSubmitting}>

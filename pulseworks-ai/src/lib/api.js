@@ -51,7 +51,7 @@ export const taskApi = {
     return result.data;
   },
   async create(task) {
-    const { attachment, ...fields } = task;
+    const { attachment, document, ...fields } = task;
     let body;
     if (attachment) {
       body = new FormData();
@@ -83,6 +83,23 @@ export const aiApi = {
       body: JSON.stringify(task),
     });
     return result.data.summary;
+  },
+};
+
+export const documentApi = {
+  async get(taskId) {
+    const result = await request(`/documents/${encodeURIComponent(taskId)}`);
+    return result.data;
+  },
+  async upload(taskId, file) {
+    const body = new FormData();
+    body.append("document", file);
+    const result = await request(`/documents/${encodeURIComponent(taskId)}`, { method: "POST", body });
+    return result.data;
+  },
+  async ask(taskId, question) {
+    const result = await request(`/documents/${encodeURIComponent(taskId)}/ask`, { method: "POST", body: JSON.stringify({ question }) });
+    return result.data.answer;
   },
 };
 

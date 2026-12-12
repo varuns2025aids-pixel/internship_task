@@ -7,7 +7,7 @@ import TaskCard from "./components/TaskCard";
 import TaskForm from "./components/TaskForm";
 import AuthForm from "./components/AuthForm";
 import WorkspaceHub from "./components/WorkspaceHub";
-import { authApi, taskApi, workspaceApi } from "./lib/api";
+import { authApi, taskApi, workspaceApi, documentApi } from "./lib/api";
 import { BACKEND_URL } from "./lib/service";
 
 const API_URL = "https://jsonplaceholder.typicode.com/todos?userId=1&_limit=5";
@@ -375,6 +375,8 @@ export default function App() {
     try {
       const created = await taskApi.create(task);
       setTasks((previous) => [created, ...previous]);
+      if (task.document) await documentApi.upload(created.id, task.document);
+      return created;
     } catch (error) {
       if (error.status === 401) setUser(null);
       throw error;
